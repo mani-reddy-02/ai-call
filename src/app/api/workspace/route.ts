@@ -4,43 +4,50 @@ import { getDb, newId } from "@/lib/db";
 import { getSarvamKeyStatus } from "@/lib/sarvam";
 
 export async function GET() {
-  const db = getDb();
-  const workspace = db.prepare("SELECT * FROM workspaces WHERE id = 'ws_default'").get() as
-    | {
-        id: string;
-        name: string;
-        owner_name: string;
-        owner_email: string;
-        phone_number: string;
-        credit_balance_paise: number;
-        created_at: string;
-      }
-    | undefined;
-
-  const transactions = db
-    .prepare("SELECT * FROM wallet_transactions WHERE workspace_id = 'ws_default' ORDER BY created_at DESC LIMIT 30")
-    .all();
-
-  const webhooks = db
-    .prepare("SELECT * FROM webhook_deliveries WHERE workspace_id = 'ws_default' ORDER BY delivered_at DESC LIMIT 20")
-    .all();
-
-  const sarvam = getSarvamKeyStatus();
-  return NextResponse.json({
-    workspace: workspace
-      ? {
-          ...workspace,
-          credits: Number((workspace.credit_balance_paise / 100).toFixed(2)),
+  try {
+    const db = getDb();
+    const workspace = db.prepare("SELECT * FROM workspaces WHERE id = 'ws_default'").get() as
+      | {
+          id: string;
+          name: string;
+          owner_name: string;
+          owner_email: string;
+          phone_number: string;
+          credit_balance_paise: number;
+          created_at: string;
         }
-      : null,
-    sarvam: {
-      configured: sarvam.configured,
-      source: sarvam.source,
-      masked: sarvam.masked,
-    },
-    transactions,
-    webhooks,
-  });
+      | undefined;
+
+    const transactions = db
+      .prepare("SELECT * FROM wallet_transactions WHERE workspace_id = 'ws_default' ORDER BY created_at DESC LIMIT 30")
+      .all();
+
+    const webhooks = db
+      .prepare("SELECT * FROM webhook_deliveries WHERE workspace_id = 'ws_default' ORDER BY delivered_at DESC LIMIT 20")
+      .all();
+
+    const sarvam = getSarvamKeyStatus();
+    return NextResponse.json({
+      workspace: workspace
+        ? {
+            ...workspace,
+            credits: Number((workspace.credit_balance_paise / 100).toFixed(2)),
+          }
+        : null,
+      sarvam: {
+        configured: sarvam.configured,
+        source: sarvam.source,
+        masked: sarvam.masked,
+      },
+      transactions,
+      webhooks,
+    });
+  } catch (e) {
+    return NextResponse.json(
+      { error: e instanceof Error ? e.message : "Failed to load workspace" },
+      { status: 500 },
+    );
+  }
 }
 
 const PatchSchema = z.object({

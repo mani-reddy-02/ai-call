@@ -163,29 +163,41 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   };
 
   const refreshAll = useCallback(async () => {
-    const [wRes, aRes, cRes, campRes] = await Promise.all([
-      fetch("/api/workspace"),
-      fetch("/api/agents"),
-      fetch("/api/calls"),
-      fetch("/api/campaigns"),
-    ]);
-    const [wJson, aJson, cJson, campJson] = await Promise.all([
-      wRes.json(),
-      aRes.json(),
-      cRes.json(),
-      campRes.json(),
-    ]);
-    setWs(wJson);
-    setAgents(aJson.agents ?? []);
-    setCalls(cJson.calls ?? []);
-    setCampaigns(campJson.campaigns ?? []);
-    if (!selectedAgentId && (aJson.agents?.length ?? 0) > 0) {
-      setSelectedAgentId(initialAgentId || aJson.agents[0].id);
+    try {
+      const [wRes, aRes, cRes, campRes] = await Promise.all([
+        fetch("/api/workspace"),
+        fetch("/api/agents"),
+        fetch("/api/calls"),
+        fetch("/api/campaigns"),
+      ]);
+      const parseSafe = async (res: Response) => {
+        const txt = await res.text();
+        if (!txt) throw new Error(`API ${res.url} returned empty response (${res.status})`);
+        const parsed = JSON.parse(txt);
+        if (!res.ok) throw new Error(parsed.error || `API error (${res.status})`);
+        return parsed;
+      };
+      const [wJson, aJson, cJson, campJson] = await Promise.all([
+        parseSafe(wRes),
+        parseSafe(aRes),
+        parseSafe(cRes),
+        parseSafe(campRes),
+      ]);
+      setWs(wJson);
+      setAgents(aJson.agents ?? []);
+      setCalls(cJson.calls ?? []);
+      setCampaigns(campJson.campaigns ?? []);
+      if (!selectedAgentId && (aJson.agents?.length ?? 0) > 0) {
+        setSelectedAgentId(initialAgentId || aJson.agents[0].id);
+      }
+      if (!selectedCallId && (cJson.calls?.length ?? 0) > 0) {
+        setSelectedCallId(cJson.calls[0].id);
+      }
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "Failed to load workspace data");
+    } finally {
+      setLoading(false);
     }
-    if (!selectedCallId && (cJson.calls?.length ?? 0) > 0) {
-      setSelectedCallId(cJson.calls[0].id);
-    }
-    setLoading(false);
   }, [initialAgentId, selectedAgentId, selectedCallId]);
 
   useEffect(() => {

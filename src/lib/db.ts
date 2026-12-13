@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, renameSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -7,20 +7,25 @@ const DATA_DIR = join(process.cwd(), "data");
 const LEGACY_DB_PATH = join(DATA_DIR, "outpero.sqlite");
 const DB_PATH = join(DATA_DIR, "leadup.sqlite");
 
-let instance: DatabaseSync | null = null;
+const globalForDb = globalThis as unknown as { __leadupDb?: DatabaseSync };
 
 export function getDb(): DatabaseSync {
-  if (instance) return instance;
+  if (globalForDb.__leadupDb) return globalForDb.__leadupDb;
   mkdirSync(DATA_DIR, { recursive: true });
   if (!existsSync(DB_PATH) && existsSync(LEGACY_DB_PATH)) {
-    renameSync(LEGACY_DB_PATH, DB_PATH);
+    try {
+      copyFileSync(LEGACY_DB_PATH, DB_PATH);
+    } catch {
+      // If another dev handle has legacy DB busy, initialize fresh leadup.sqlite cleanly
+    }
   }
   const db = new DatabaseSync(DB_PATH);
+  db.exec("PRAGMA busy_timeout = 5000;");
   db.exec("PRAGMA journal_mode = WAL;");
   db.exec("PRAGMA foreign_keys = ON;");
   migrate(db);
   seedDefaults(db);
-  instance = db;
+  globalForDb.__leadupDb = db;
   return db;
 }
 
