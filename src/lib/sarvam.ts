@@ -32,15 +32,6 @@ export function getSarvamKeyStatus(): {
   source: "env" | "settings" | "none";
   masked: string | null;
 } {
-  const envKey = cleanKey(process.env.SARVAM_API_KEY) ?? readEnvLocalKey();
-  if (envKey) {
-    return {
-      apiKey: envKey,
-      configured: true,
-      source: "env",
-      masked: `${envKey.slice(0, 6)}••••${envKey.slice(-4)}`,
-    };
-  }
   try {
     const db = getDb();
     const row = db
@@ -57,6 +48,15 @@ export function getSarvamKeyStatus(): {
     }
   } catch {
     // Ignore DB read issues during early boot
+  }
+  const envKey = readEnvLocalKey() ?? cleanKey(process.env.SARVAM_API_KEY);
+  if (envKey) {
+    return {
+      apiKey: envKey,
+      configured: true,
+      source: "env",
+      masked: `${envKey.slice(0, 6)}••••${envKey.slice(-4)}`,
+    };
   }
   return { apiKey: null, configured: false, source: "none", masked: null };
 }
