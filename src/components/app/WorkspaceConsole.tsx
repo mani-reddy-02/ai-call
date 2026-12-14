@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import {
   Bot,
   Check,
-  KeyRound,
   Loader2,
   Megaphone,
   MessageSquareText,
@@ -16,15 +15,16 @@ import {
   Play,
   Plus,
   Send,
+  Sparkles,
   Square,
   Volume2,
   Wallet,
-  Webhook,
   Zap,
 } from "lucide-react";
 import { BULBUL_V3_SPEAKERS, LANGUAGE_META } from "@/lib/sarvamConstants";
 import { type MicSession, startPcmMicRecorder } from "@/lib/browserMic";
 import { useAuth } from "@/components/auth/AuthProvider";
+import { VoiceAgentTrainer, type TrainedAgent } from "@/components/app/VoiceAgentTrainer";
 import { AppFrame, Chip, LiveDot, btnClass, cx } from "@/components/ui/Primitives";
 
 interface WorkspaceData {
@@ -115,7 +115,7 @@ interface CampaignItem {
 export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }) {
   const router = useRouter();
   const { user, loading: authLoading, authFetch } = useAuth();
-  const [tab, setTab] = useState<"live-call" | "agents" | "campaigns" | "conversations" | "wallet">("live-call");
+  const [tab, setTab] = useState<"live-call" | "agents" | "campaigns" | "conversations">("live-call");
   const [ws, setWs] = useState<WorkspaceData | null>(null);
   const [agents, setAgents] = useState<AgentItem[]>([]);
   const [calls, setCalls] = useState<CallItem[]>([]);
@@ -133,6 +133,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   const [turnBusy, setTurnBusy] = useState(false);
   const [lastProviders, setLastProviders] = useState<{ stt?: string; llm?: string; tts?: string } | null>(null);
   const [recording, setRecording] = useState(false);
+  const [recordingSec, setRecordingSec] = useState(0);
   const mediaRecRef = useRef<MicSession | null>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
 
@@ -152,8 +153,12 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   const [campContactsText, setCampContactsText] = useState("");
   const [runningCampId, setRunningCampId] = useState<string | null>(null);
 
-  // Settings / API key input
-  const [sarvamInput, setSarvamInput] = useState("");
+  // Voice trainer state
+  const [showVoiceTrainer, setShowVoiceTrainer] = useState(false);
+  const [trainingAgent, setTrainingAgent] = useState<AgentItem | null>(null);
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false);
+
+  // Lead intake test result
   const [intakeResult, setIntakeResult] = useState<string | null>(null);
 
   const notify = (msg: string) => {
@@ -305,7 +310,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
         const wavChunks = await rec.stop();
         const form = new FormData();
         form.append("callId", activeCall.id);
-        form.append("file", wavChunks[0], "caller.wav");
+        wavChunks.forEach((chunk, idx) => form.append("files", chunk, `caller-${idx}.wav`));
         form.append("languageCode", activeCall.language_code);
         const res = await authFetch("/api/sarvam/voice-turn", { method: "POST", body: form });
         const data = await res.json();
@@ -323,7 +328,10 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     }
 
     try {
-      mediaRecRef.current = await startPcmMicRecorder();
+      setRecordingSec(0);
+      mediaRecRef.current = await startPcmMicRecorder({
+        onElapsedSec: (s) => setRecordingSec(s),
+      });
       setRecording(true);
     } catch (e) {
       const msg = e instanceof Error ? e.message : "";
@@ -438,6 +446,39 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     }
   };
 
+  const launchQuickCampaign = async (agentId: string, name: string, contactsText: string) => {
+    const lines = contactsText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const [cName, phone, interest] = line.split(",").map((s) => s.trim());
+        return { name: cName || "Lead", phone: phone || "+919800000000", interest: interest || "" };
+      });
+    if (lines.length === 0) return;
+
+    const createRes = await authFetch("/api/campaigns", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name,
+        agentId,
+        concurrency: 4,
+        contacts: lines,
+      }),
+    });
+    if (!createRes.ok) {
+      notify("Could not create call list.");
+      return;
+    }
+    const { campaign } = (await createRes.json()) as { campaign: { id: string } };
+    setShowVoiceTrainer(false);
+    setTrainingAgent(null);
+    setOnboardingDismissed(true);
+    setTab("campaigns");
+    await runCampaignBatch(campaign.id);
+  };
+
   const topUpWallet = async (amount: number) => {
     await authFetch("/api/workspace", {
       method: "PATCH",
@@ -445,18 +486,6 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
       body: JSON.stringify({ topupInr: amount }),
     });
     notify(`Added ₹${amount} credits to wallet.`);
-    await refreshAll();
-  };
-
-  const saveSarvamKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await authFetch("/api/workspace", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sarvamApiKey: sarvamInput }),
-    });
-    setSarvamInput("");
-    notify("Updated Sarvam API key setting.");
     await refreshAll();
   };
 
@@ -480,7 +509,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
   if (!user) {
     return (
-      <div className="py-20 bg-grid-subtle">
+      <div className="py-20 bg-page">
         <div className="mx-auto max-w-[460px] px-5 text-center rounded-[24px] border border-line bg-paper p-8 shadow-lift">
           <h1 className="text-[24px] font-bold">Sign in to access your workspace</h1>
           <p className="mt-2 text-[14.5px] text-muted">
@@ -500,7 +529,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   }
 
   return (
-    <div className="py-8 sm:py-12 bg-grid-subtle min-h-[calc(100vh-140px)]">
+    <div className="py-8 sm:py-12 bg-page min-h-[calc(100vh-140px)]">
       <div className="mx-auto max-w-[1200px] px-4 sm:px-6">
         {/* Top Workspace Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -545,6 +574,33 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
           </div>
         )}
 
+        {/* Auto-open Voice Onboarding for new users with 0 agents, or when triggered */}
+        {((!loading && agents.length === 0 && !onboardingDismissed) || showVoiceTrainer || trainingAgent) && (
+          <div className="mb-6">
+            <VoiceAgentTrainer
+              existingAgent={trainingAgent as TrainedAgent | null}
+              onAgentReady={async (agent) => {
+                setSelectedAgentId(agent.id);
+                notify(trainingAgent ? `Updated ${agent.name} by voice.` : `Trained & saved ${agent.name}!`);
+                await refreshAll();
+              }}
+              onTestCall={(agentId) => {
+                setSelectedAgentId(agentId);
+                setShowVoiceTrainer(false);
+                setTrainingAgent(null);
+                setOnboardingDismissed(true);
+                setTab("live-call");
+              }}
+              onLaunchCampaign={launchQuickCampaign}
+              onClose={() => {
+                setShowVoiceTrainer(false);
+                setTrainingAgent(null);
+                setOnboardingDismissed(true);
+              }}
+            />
+          </div>
+        )}
+
         {/* Navigation Tabs */}
         <div className="flex flex-wrap gap-1.5 p-1.5 rounded-2xl border border-line bg-paper shadow-card mb-6">
           {[
@@ -552,7 +608,6 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
             { id: "agents", label: `Agents & API (${agents.length})`, icon: Bot },
             { id: "campaigns", label: `Campaigns (${campaigns.length})`, icon: Megaphone },
             { id: "conversations", label: `Conversations (${calls.length})`, icon: MessageSquareText },
-            { id: "wallet", label: "Wallet & Sarvam Key", icon: KeyRound },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -650,11 +705,9 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
               {!ws?.sarvam.configured && (
                 <div className="rounded-xl border border-[#F1DDBF] bg-[#FBF0E2] p-3 text-[12.5px] text-warn">
-                  Running in local fallback mode. Add your{" "}
-                  <button type="button" onClick={() => setTab("wallet")} className="underline font-semibold cursor-pointer">
-                    SARVAM_API_KEY
-                  </button>{" "}
-                  for live Saaras STT, Sarvam-105B LLM, and Bulbul v3 speech.
+                  Running in local fallback mode. Add <code className="font-mono font-semibold">SARVAM_API_KEY</code>{" "}
+                  in <code className="font-mono font-semibold">.env.local</code> for live Saaras STT, Sarvam-105B LLM,
+                  and Bulbul v3 speech.
                 </div>
               )}
             </div>
@@ -735,7 +788,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
                             )}
                           >
                             {recording ? <Square size={14} fill="currentColor" /> : <Mic size={16} />}
-                            {recording ? "Stop & Send" : "Speak"}
+                            {recording ? `Stop & Send (${recordingSec}s)` : "Speak"}
                           </button>
 
                           <input
@@ -799,15 +852,27 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
           </div>
         ) : tab === "agents" ? (
           <div className="grid gap-5">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <h2 className="text-[20px] font-semibold">AI Telecalling Employees &amp; Lead Intake Endpoints</h2>
-              <button
-                type="button"
-                onClick={() => setShowNewAgent((v) => !v)}
-                className={btnClass("brand", "md", "rounded-full")}
-              >
-                <Plus size={15} /> New Agent
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTrainingAgent(null);
+                    setShowVoiceTrainer(true);
+                  }}
+                  className={btnClass("secondary", "md", "rounded-full")}
+                >
+                  <Sparkles size={15} /> Train by Voice
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewAgent((v) => !v)}
+                  className={btnClass("brand", "md", "rounded-full")}
+                >
+                  <Plus size={15} /> New Agent
+                </button>
+              </div>
             </div>
 
             {showNewAgent && (
@@ -935,6 +1000,16 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
                       className={btnClass("primary", "sm", "rounded-full")}
                     >
                       <PhoneCall size={13} /> Test Call
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowVoiceTrainer(false);
+                        setTrainingAgent(ag);
+                      }}
+                      className={btnClass("secondary", "sm", "rounded-full")}
+                    >
+                      <Mic size={13} /> Train / Update by Voice
                     </button>
                     <button
                       type="button"
@@ -1111,99 +1186,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
               </AppFrame>
             )}
           </div>
-        ) : (
-          <div className="grid lg:grid-cols-2 gap-6">
-            {/* Sarvam API Key Setup */}
-            <div className="rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-[18px] font-semibold">Sarvam AI Voice Agent Configuration</h2>
-                <Chip tone={ws?.sarvam.configured ? "ok" : "warn"}>
-                  {ws?.sarvam.configured ? `Active (${ws.sarvam.masked})` : "Not set"}
-                </Chip>
-              </div>
-              <p className="text-[13.5px] text-muted leading-relaxed">
-                Connects <code className="font-mono text-ink">saaras:v4</code> (Speech-to-Text),{" "}
-                <code className="font-mono text-ink">sarvam-105b-conversations</code> (LLM), and{" "}
-                <code className="font-mono text-ink">bulbul:v3</code> (Text-to-Speech) across all 7 Indian languages.
-              </p>
-
-              <form onSubmit={saveSarvamKey} className="mt-4 flex gap-2">
-                <input
-                  type="password"
-                  value={sarvamInput}
-                  onChange={(e) => setSarvamInput(e.target.value)}
-                  placeholder="Enter SARVAM_API_KEY (stored locally in SQLite)"
-                  className="flex-1 h-10 rounded-xl border border-line px-3 text-[13.5px]"
-                />
-                <button type="submit" className={btnClass("brand", "md", "rounded-xl")}>
-                  Save Key
-                </button>
-              </form>
-
-              <div className="mt-6 pt-5 border-t border-line">
-                <h3 className="text-[14px] font-semibold mb-2 flex items-center gap-1.5">
-                  <Webhook size={14} className="text-brand-600" /> Recent `call.ended` Webhooks
-                </h3>
-                <div className="grid gap-2 max-h-[220px] overflow-y-auto text-[12px]">
-                  {(ws?.webhooks ?? []).map((w) => (
-                    <div key={w.id} className="rounded-xl border border-line bg-canvas/60 px-3 py-2">
-                      <div className="flex justify-between font-mono">
-                        <span>{w.event_type}</span>
-                        <span className="text-ok">HTTP {w.status_code ?? "ERR"}</span>
-                      </div>
-                      <div className="text-muted truncate mt-0.5">{w.target_url}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Wallet Ledger */}
-            <div className="rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h2 className="text-[18px] font-semibold">Credits &amp; Billing Ledger</h2>
-                  <p className="text-[13px] text-muted">1 credit = ₹1 · billed per connected second</p>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void topUpWallet(500)}
-                    className={btnClass("secondary", "sm", "rounded-full")}
-                  >
-                    +₹500
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void topUpWallet(2000)}
-                    className={btnClass("brand", "sm", "rounded-full")}
-                  >
-                    +₹2,000
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid gap-2 max-h-[340px] overflow-y-auto text-[13px]">
-                {(ws?.transactions ?? []).map((tx) => (
-                  <div
-                    key={tx.id}
-                    className="flex items-center justify-between gap-3 rounded-xl border border-line bg-canvas/50 px-3.5 py-2.5"
-                  >
-                    <span className="text-ink-2">{tx.description}</span>
-                    <span
-                      className={cx(
-                        "font-mono font-semibold shrink-0",
-                        tx.amount_inr >= 0 ? "text-ok" : "text-ink",
-                      )}
-                    >
-                      {tx.amount_inr >= 0 ? `+₹${tx.amount_inr.toFixed(2)}` : `-₹${Math.abs(tx.amount_inr).toFixed(2)}`}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

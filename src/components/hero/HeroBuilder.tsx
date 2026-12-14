@@ -251,18 +251,8 @@ export function HeroBuilder({
   };
 
   return (
-    <div id="build" className="mt-8 rounded-[28px] p-1.5 shadow-stage bg-paper border border-line">
-      <div
-        className="relative overflow-hidden rounded-[22px] text-white p-5 sm:p-7"
-        style={{
-          background: "radial-gradient(130% 140% at 0% 0%, #2C1B53 0%, #1B1031 58%, #0E0820 100%)",
-        }}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-28 right-[15%] w-[420px] h-[420px] rounded-full opacity-25"
-          style={{ background: "radial-gradient(closest-side, #9B72F0, transparent)" }}
-        />
+    <div id="build" className="mt-8 rounded-[24px] p-1.5 shadow-stage bg-paper border border-line">
+      <div className="relative overflow-hidden rounded-[18px] bg-stage text-white p-5 sm:p-7 border border-[#2D2B27]">
 
         {phase === null ? (
           <div className="relative flex flex-col">

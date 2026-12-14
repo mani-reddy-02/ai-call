@@ -281,6 +281,7 @@ export async function runSarvamAgentTurn(params: {
     system_prompt: string;
     objectives: string[];
     tools: string[];
+    knowledge_base?: string[];
   };
   callerName: string;
   history: Array<{ role: "ai" | "caller"; text: string }>;
@@ -298,6 +299,9 @@ export async function runSarvamAgentTurn(params: {
         `Language: Speak naturally in ${langLabel} (${params.agent.language_code}) matching realistic Indian telecalling cadence (polite honorifics like ji/andi/garu/sir as appropriate). Keep replies concise (1–2 short spoken sentences).`,
         `Caller: ${params.callerName}${params.callerMetadata ? ` (${JSON.stringify(params.callerMetadata)})` : ""}`,
         `Objectives: ${params.agent.objectives.join("; ")}`,
+        ...(params.agent.knowledge_base?.length
+          ? [`Business Knowledge & Facts: ${params.agent.knowledge_base.join(" | ")}`]
+          : []),
         `Available mid-call tools: ${params.agent.tools.join(", ")}`,
         `Respond STRICTLY as a JSON object with keys:
 {
@@ -342,7 +346,18 @@ export async function runSarvamAgentTurn(params: {
           provider: "sarvam-llm",
         };
       }
-      if (res.content.trim()) {
+      const replyMatch = res.content.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+      if (replyMatch?.[1]) {
+        return {
+          reply: replyMatch[1].replace(/\\"/g, '"').replace(/\\n/g, " ").trim(),
+          toolCalls: [],
+          extractedFields: {},
+          outcome: "in_progress",
+          shouldEndCall: false,
+          provider: "sarvam-llm",
+        };
+      }
+      if (res.content.trim() && !res.content.trim().startsWith("{")) {
         return {
           reply: res.content.trim().slice(0, 400),
           toolCalls: [],

@@ -37,6 +37,7 @@ export interface AgentRow {
   greeting: string;
   objectives_json: string;
   tools_json: string;
+  knowledge_base?: string[];
   lead_secret: string;
   webhook_url: string;
   retry_policy: string;

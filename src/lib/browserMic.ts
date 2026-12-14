@@ -5,6 +5,26 @@ export interface MicSession {
   cancel: () => void;
 }
 
+function normalizePcm(samples: Float32Array): Float32Array {
+  let peak = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const abs = Math.abs(samples[i]);
+    if (abs > peak) peak = abs;
+  }
+  if (peak < 0.004) {
+    return samples;
+  }
+  if (peak < 0.45) {
+    const gain = Math.min(8, 0.7 / peak);
+    const out = new Float32Array(samples.length);
+    for (let i = 0; i < samples.length; i++) {
+      out[i] = Math.max(-1, Math.min(1, samples[i] * gain));
+    }
+    return out;
+  }
+  return samples;
+}
+
 function encodeWav16k(samples: Float32Array): Blob {
   const buf = new ArrayBuffer(44 + samples.length * 2);
   const view = new DataView(buf);
@@ -131,7 +151,7 @@ export async function startPcmMicRecorder(options?: {
     stop: async () => {
       const sampleRate = ctx.sampleRate || 48000;
       await cleanup();
-      const downsampled = downsampleTo16k(pcmChunks, sampleRate);
+      const downsampled = normalizePcm(downsampleTo16k(pcmChunks, sampleRate));
       if (downsampled.length < 2400) {
         throw new Error("Recording was too short — please speak for at least 1 second and click stop.");
       }

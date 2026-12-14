@@ -13,7 +13,7 @@ export default async function VoicesPage({
   const initialLang = params.lang ?? "hindi";
 
   return (
-    <div className="bg-grid-subtle">
+    <div className="bg-page">
       <section className="py-12 sm:py-20 text-center">
         <div className="mx-auto max-w-[960px] px-5 sm:px-6">
           <div className="t-eyebrow text-brand-600">Voices</div>

@@ -68,15 +68,7 @@ function FlowShell({
       className="relative rounded-[28px] p-1.5 shadow-stage"
       style={{ background: "linear-gradient(180deg, rgba(255,255,255,0.10), rgba(255,255,255,0.02))" }}
     >
-      <div
-        className="relative overflow-hidden rounded-[22px] text-white p-5 sm:p-7"
-        style={{ background: "radial-gradient(130% 140% at 0% 0%, #2C1B53 0%, #1B1031 58%, #0E0820 100%)" }}
-      >
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-32 right-[20%] w-[460px] h-[460px] rounded-full opacity-30"
-          style={{ background: "radial-gradient(closest-side, #9B72F0, transparent)" }}
-        />
+      <div className="relative overflow-hidden rounded-[22px] bg-stage text-white p-5 sm:p-7 border border-[#2D2B27]">
         <div className="relative flex flex-wrap items-center justify-between gap-3 mb-6">{header}</div>
         <div className="relative">{children}</div>
       </div>
@@ -276,7 +268,7 @@ export function InstantLeadsFlow() {
               desc="Location + brochure"
             />
             <ResultRow icon={<FileSpreadsheet size={14} />} tone="#188038" title="Row added" desc="Google Sheets" />
-            <ResultRow icon={<Webhook size={14} />} tone="#A483EC" title="call.ended webhook" desc="Pushed to your CRM" />
+            <ResultRow icon={<Webhook size={14} />} tone="#DC7642" title="call.ended webhook" desc="Pushed to your CRM" />
           </div>
         </Stage>
       </div>
@@ -365,7 +357,7 @@ export function InboundFlow() {
             />
             <ResultRow
               icon={<PhoneForwarded size={14} />}
-              tone="#A483EC"
+              tone="#DC7642"
               title="Hot caller? Transferred"
               desc="Straight to your team"
             />

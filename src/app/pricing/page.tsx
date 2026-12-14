@@ -6,7 +6,7 @@ import { Chip, btnClass, cx } from "@/components/ui/Primitives";
 
 export default function PricingPage() {
   return (
-    <div className="bg-grid-subtle">
+    <div className="bg-page">
       <section className="py-12 sm:py-20">
         <div className="mx-auto max-w-[1120px] px-5 sm:px-6 text-center">
           <div className="t-eyebrow text-brand-600">Pricing</div>

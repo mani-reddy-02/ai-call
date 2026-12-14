@@ -48,12 +48,7 @@ export function HowItWorks() {
 
         <div className="grid lg:grid-cols-[360px_1fr] gap-6 items-stretch">
           {/* Simulated Phone Call UI */}
-          <div
-            className="rounded-[28px] p-4 sm:p-5 text-white shadow-stage flex flex-col"
-            style={{
-              background: "radial-gradient(130% 140% at 0% 0%, #2C1B53 0%, #1B1031 58%, #0E0820 100%)",
-            }}
-          >
+          <div className="rounded-[24px] p-4 sm:p-5 bg-stage text-white shadow-stage border border-[#2D2B27] flex flex-col">
             <div className="flex items-center justify-between text-[11.5px] text-white/75 px-1">
               <span className="font-mono font-medium">9:41</span>
               <span className="flex items-center gap-1.5">

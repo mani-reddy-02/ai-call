@@ -22,24 +22,30 @@ export async function POST(req: Request) {
     if (contentType.includes("multipart/form-data")) {
       const form = await req.formData();
       callId = String(form.get("callId") ?? "");
-      const file = form.get("file");
-      const languageOverride = String(form.get("languageCode") ?? "");
-      if (file instanceof Blob) {
-        const stt = await sarvamSpeechToText({
-          file,
-          filename: "caller.wav",
-          languageCode: languageOverride || "unknown",
-          workspaceId: auth.user.uid,
-        });
-        sttProvider = stt.provider;
-        callerText = stt.transcript.trim();
+      const files = [
+        ...form.getAll("files").filter((f): f is File => f instanceof File),
+        ...form.getAll("file").filter((f): f is File => f instanceof File),
+      ];
+      if (files.length > 0) {
+        const parts: string[] = [];
+        for (let i = 0; i < files.length; i++) {
+          const stt = await sarvamSpeechToText({
+            file: files[i],
+            filename: files[i].name || `caller-${i}.wav`,
+            languageCode: "unknown",
+            workspaceId: auth.user.uid,
+          });
+          sttProvider = stt.provider;
+          if (stt.transcript.trim()) parts.push(stt.transcript.trim());
+        }
+        callerText = parts.join(" ").trim();
         if (!callerText) {
           return NextResponse.json(
             {
               error:
-                stt.provider === "sarvam-saaras"
+                sttProvider === "sarvam-saaras"
                   ? "Didn't catch any speech — check your mic and try speaking again."
-                  : "Sarvam API key is not configured for voice transcription. Add your key in Wallet & Sarvam AI or type your message.",
+                  : "Sarvam API key is not configured for voice transcription. Add SARVAM_API_KEY in .env.local or type your message.",
             },
             { status: 422 },
           );
@@ -88,6 +94,7 @@ export async function POST(req: Request) {
         system_prompt: agent.system_prompt,
         objectives: JSON.parse(agent.objectives_json || "[]") as string[],
         tools: JSON.parse(agent.tools_json || "[]") as string[],
+        knowledge_base: agent.knowledge_base,
       },
       callerName: call.caller_name,
       history: history.map((h) => ({ role: h.role, text: h.text })),

@@ -4,38 +4,39 @@
   --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, "Nirmala UI", "Noto Sans", sans-serif;
   --font-mono: "Geist Mono", "Cascadia Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 
-  --color-page: #fcfcfd;
-  --color-canvas: #f6f6f8;
+  /* Warm Archival Paper + Charcoal + Terracotta (No Purple, No Blue) */
+  --color-page: #faf9f6;
+  --color-canvas: #f2efe9;
   --color-paper: #ffffff;
-  --color-line: #e4e4e9;
-  --color-line-2: #d4d4dc;
-  --color-ink: #0f0f14;
-  --color-ink-2: #3d3d48;
-  --color-muted: #6b6b78;
-  --color-faint: #a0a0ac;
+  --color-line: #e2ddd5;
+  --color-line-2: #ccc5b9;
+  --color-ink: #141413;
+  --color-ink-2: #3a3936;
+  --color-muted: #6e6a63;
+  --color-faint: #9c968c;
 
-  --color-brand-50: #f2ecfd;
-  --color-brand-100: #e6dbfb;
-  --color-brand-200: #d3c0f8;
-  --color-brand-300: #bda2f3;
-  --color-brand-400: #a483ec;
-  --color-brand-500: #8c66e4;
-  --color-brand-600: #7a50dc;
-  --color-brand-700: #673fc4;
-  --color-brand-800: #4e2f99;
+  --color-brand-50: #fdf3ee;
+  --color-brand-100: #fae2d4;
+  --color-brand-200: #f3c4a8;
+  --color-brand-300: #e89d73;
+  --color-brand-400: #dc7642;
+  --color-brand-500: #c85a26;
+  --color-brand-600: #b54816;
+  --color-brand-700: #933810;
+  --color-brand-800: #722b0d;
 
-  --color-stage: #1b1031;
+  --color-stage: #181715;
   --color-gold-200: #f5e3b3;
   --color-gold-300: #efd083;
   --color-gold-500: #c99b3c;
-  --color-ok: #149e6a;
-  --color-ok-soft: #e1f6ec;
-  --color-warn: #c2741a;
-  --color-info: #3a78c9;
+  --color-ok: #16794f;
+  --color-ok-soft: #e4f3ec;
+  --color-warn: #b4690e;
+  --color-info: #5c5852;
 
-  --shadow-card: 0 1px 2px rgba(15, 15, 20, 0.04), 0 4px 16px -6px rgba(15, 15, 20, 0.06);
-  --shadow-lift: 0 1px 2px rgba(20, 16, 40, 0.05), 0 24px 56px -24px rgba(40, 22, 90, 0.28);
-  --shadow-stage: 0 24px 72px -20px rgba(27, 16, 49, 0.45);
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04);
+  --shadow-lift: 0 2px 6px rgba(20, 20, 19, 0.05), 0 12px 28px -16px rgba(20, 20, 19, 0.14);
+  --shadow-stage: 0 16px 40px -18px rgba(20, 20, 19, 0.35);
 
   --animate-orbit: orbit 3.6s linear infinite;
   --animate-breathe: breathe 2.8s ease-in-out infinite;
@@ -86,7 +87,7 @@
 
 @keyframes ring-out {
   0% {
-    box-shadow: 0 0 0 0 var(--ring, rgba(20, 158, 106, 0.45));
+    box-shadow: 0 0 0 0 var(--ring, rgba(22, 121, 79, 0.4));
   }
   to {
     box-shadow: 0 0 0 12px transparent;
@@ -140,15 +141,12 @@ body {
   font-family: var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
 }
 
 .bg-grid-subtle {
-  background-image:
-    linear-gradient(to right, rgba(228, 228, 233, 0.45) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(228, 228, 233, 0.45) 1px, transparent 1px);
-  background-size: 56px 56px;
+  background-color: var(--color-page);
 }
 
 .scroll-none {
@@ -163,62 +161,17 @@ body {
   overflow: hidden;
 }
 
-.btn-fill::after {
-  content: "";
-  z-index: 0;
-  pointer-events: none;
-  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.28) 50%, transparent 70%);
-  position: absolute;
-  inset: 0;
-  transform: translate(-120%);
-}
-
-.btn-fill:hover::after {
-  transition: transform 0.7s;
-  transform: translate(120%);
-}
-
-.magnet {
-  transition:
-    translate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 0.2s,
-    box-shadow 0.2s !important;
-}
-
 .lift {
-  isolation: isolate;
   position: relative;
   transition:
-    translate 0.25s cubic-bezier(0.2, 0.7, 0.2, 1),
-    box-shadow 0.25s,
-    border-color 0.25s;
+    transform 0.2s ease,
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .lift:hover {
   box-shadow: var(--shadow-lift);
-  translate: 0 -4px;
-}
-
-.lift::before {
-  content: "";
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: -1;
-  background: radial-gradient(260px circle at var(--mx, 50%) var(--my, 50%), rgba(140, 102, 228, 0.12), transparent 70%);
-  opacity: 0;
-  transition: opacity 0.3s;
-  position: absolute;
-  inset: 0;
-}
-
-.lift:hover::before {
-  opacity: 1;
-}
-
-.tilt {
-  transform-style: preserve-3d;
-  will-change: transform;
-  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+  border-color: var(--color-line-2);
 }
 
 .type-caret {
@@ -227,6 +180,6 @@ body {
   height: 1em;
   vertical-align: -2px;
   margin-left: 2px;
-  background: #a483ec;
+  background: var(--color-brand-500);
   animation: caret-blink 1s infinite;
 }

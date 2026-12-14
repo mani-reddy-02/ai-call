@@ -171,10 +171,7 @@ export function MonthlyCostEstimator() {
         </div>
       </div>
 
-      <div
-        className="rounded-2xl p-5 sm:p-6 text-white"
-        style={{ background: "radial-gradient(130% 140% at 0% 0%, #2C1B53 0%, #1B1031 65%, #0E0820 100%)" }}
-      >
+      <div className="rounded-2xl p-5 sm:p-6 bg-stage text-white border border-[#2D2B27]">
         <div className="text-[12.5px] text-white/60">Estimated per month</div>
         <div className="mt-1 flex items-baseline gap-2">
           <span className="text-[34px] font-semibold tracking-tight font-mono">

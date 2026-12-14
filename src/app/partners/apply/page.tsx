@@ -4,7 +4,7 @@ import { btnClass } from "@/components/ui/Primitives";
 
 export default function PartnersPage() {
   return (
-    <div className="py-12 sm:py-20 bg-grid-subtle">
+    <div className="py-12 sm:py-20 bg-page">
       <div className="mx-auto max-w-[820px] px-5 sm:px-6">
         <div className="t-eyebrow text-brand-600">Partners</div>
         <h1 className="mt-2 text-[36px] sm:text-[50px] font-bold tracking-tight leading-[1.08]">

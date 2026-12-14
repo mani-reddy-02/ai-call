@@ -45,16 +45,7 @@ export function HeroSection() {
   const greeting = BUILDER_LANGUAGES[greetIdx];
 
   return (
-    <section className="relative overflow-hidden bg-grid-subtle pt-10 pb-16 sm:pt-14 sm:pb-24">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-[420px]"
-        style={{
-          background:
-            "radial-gradient(60% 60% at 50% 0%, rgba(140, 102, 228, 0.14) 0%, rgba(252, 252, 253, 0) 100%)",
-        }}
-      />
-
+    <section className="relative overflow-hidden bg-page pt-10 pb-16 sm:pt-14 sm:pb-20">
       <div className="relative mx-auto max-w-[1000px] px-5 sm:px-6 text-center">
         <div className="inline-flex flex-wrap items-center justify-center gap-2.5 rounded-full border border-line bg-paper px-3.5 py-1.5 shadow-card text-[13px]">
           <span className="grid place-items-center w-6 h-6 rounded-full bg-brand-600 text-white">

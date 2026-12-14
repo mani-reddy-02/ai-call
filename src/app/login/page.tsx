@@ -79,7 +79,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="py-12 sm:py-20 bg-grid-subtle">
+    <div className="py-12 sm:py-20 bg-page">
       <div className="mx-auto max-w-[460px] px-5 sm:px-6">
         <div className="text-center mb-8">
           <div className="t-eyebrow text-brand-600">Welcome back</div>

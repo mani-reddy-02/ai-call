@@ -8,7 +8,7 @@ const BTN_VARIANTS = {
   primary:
     "bg-ink text-white hover:bg-ink-2 shadow-[0_1px_0_rgba(255,255,255,0.12)_inset,0_1px_2px_rgba(0,0,0,0.2)]",
   brand:
-    "bg-brand-600 text-white hover:bg-brand-700 shadow-[0_1px_0_rgba(255,255,255,0.18)_inset,0_8px_20px_-8px_rgba(122,80,220,0.7)]",
+    "bg-brand-600 text-white hover:bg-brand-700 shadow-[0_1px_0_rgba(255,255,255,0.16)_inset,0_1px_2px_rgba(20,20,19,0.18)]",
   secondary:
     "bg-paper text-ink border border-line hover:border-line-2 hover:bg-canvas shadow-card",
   ghost: "text-ink-2 hover:text-ink hover:bg-canvas",
@@ -34,9 +34,7 @@ export function btnClass(
           .join(" ")
       : BTN_SIZES[size];
   return cx(
-    "btn inline-flex items-center justify-center font-medium whitespace-nowrap transition-[background-color,border-color,color,transform,translate,box-shadow] duration-200 active:scale-[0.98] select-none cursor-pointer",
-    (variant === "primary" || variant === "brand") &&
-      "btn-fill magnet hover:shadow-[0_14px_30px_-12px_rgba(91,59,224,0.7)]",
+    "btn inline-flex items-center justify-center font-medium whitespace-nowrap transition-[background-color,border-color,color,transform,box-shadow] duration-150 active:scale-[0.98] select-none cursor-pointer",
     BTN_VARIANTS[variant],
     sizeTokens,
     extra,
@@ -61,7 +59,7 @@ const CHIP_TONES = {
   brand: "bg-brand-50 text-brand-700 border-brand-100",
   ok: "bg-ok-soft text-ok border-[#C7EBD9]",
   warn: "bg-[#FBF0E2] text-warn border-[#F1DDBF]",
-  info: "bg-[#E5EEFA] text-info border-[#CFDFF3]",
+  info: "bg-canvas text-ink-2 border-line",
 } as const;
 
 export function Chip({
@@ -107,15 +105,10 @@ export function AppFrame({
   right?: React.ReactNode;
 }) {
   return (
-    <div className={cx("swing", className)}>
-      <div className="tilt h-full flex flex-col rounded-2xl border border-line bg-paper shadow-lift overflow-hidden">
-        <div className="flex items-center gap-3 h-11 px-4 border-b border-line bg-paper">
-          <span className="hidden sm:flex gap-1.5" aria-hidden="true">
-            <span className="w-2.5 h-2.5 rounded-full bg-line" />
-            <span className="w-2.5 h-2.5 rounded-full bg-line" />
-            <span className="w-2.5 h-2.5 rounded-full bg-line" />
-          </span>
-          <BrandWordmark className="text-[11px] shrink-0 ml-1" />
+    <div className={cx(className)}>
+      <div className="h-full flex flex-col rounded-2xl border border-line bg-paper shadow-card overflow-hidden">
+        <div className="flex items-center gap-3 h-11 px-4 border-b border-line bg-canvas/50">
+          <BrandWordmark className="text-[11px] shrink-0" />
           {title && (
             <>
               <span className="text-line-2 -mx-1">/</span>

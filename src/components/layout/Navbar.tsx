@@ -40,9 +40,9 @@ export function Navbar() {
   }, []);
 
   return (
-    <header className="sticky top-0 z-40 px-4 sm:px-6 pt-3 pb-2 pointer-events-none">
-      <div className="mx-auto max-w-[1160px] pointer-events-auto">
-        <div className="flex items-center justify-between gap-4 h-14 px-4 sm:px-5 rounded-full border border-line bg-paper/90 backdrop-blur-md shadow-card">
+    <header className="sticky top-0 z-40 border-b border-line bg-page/95 backdrop-blur-md">
+      <div className="mx-auto max-w-[1160px] px-4 sm:px-6">
+        <div className="flex items-center justify-between gap-4 h-14">
           <div className="flex items-center gap-6">
             <Link href="/" aria-label="LeadUp home" className="shrink-0">
               <BrandWordmark />

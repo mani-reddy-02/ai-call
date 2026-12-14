@@ -50,7 +50,7 @@ export default async function ProductPage({
   if (!item) notFound();
 
   return (
-    <div className="py-12 sm:py-20 bg-grid-subtle">
+    <div className="py-12 sm:py-20 bg-page">
       <div className="mx-auto max-w-[1120px] px-5 sm:px-6">
         <div className="max-w-[740px]">
           <div className="t-eyebrow text-brand-600">{item.eyebrow}</div>

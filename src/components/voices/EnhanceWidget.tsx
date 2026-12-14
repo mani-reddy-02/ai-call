@@ -37,16 +37,8 @@ export function EnhanceWidget() {
           aria-pressed={enhanced}
           className={cx(
             "inline-flex items-center gap-2 h-9 px-4 rounded-full text-[13.5px] font-semibold transition-colors cursor-pointer",
-            enhanced ? "text-white" : "bg-paper border border-line text-ink-2 hover:border-brand-300",
+            enhanced ? "bg-brand-600 text-white" : "bg-paper border border-line text-ink-2 hover:border-brand-300",
           )}
-          style={
-            enhanced
-              ? {
-                  background: "linear-gradient(135deg,#7C5CFF,#5B3BE0)",
-                  boxShadow: "0 8px 18px -8px rgba(91,59,224,0.7)",
-                }
-              : undefined
-          }
         >
           <WandSparkles size={15} /> {enhanced ? "Enhanced" : "Enhance"}
         </button>

@@ -45,148 +45,102 @@ export default function HomePage() {
 
       <ChannelTabsSection />
 
-      {/* Agentic tools */}
-      <section className="py-16 sm:py-24">
-        <div className="mx-auto max-w-[1160px] px-5 sm:px-6">
-          <div className="t-eyebrow text-brand-600">Agentic, not just talking</div>
-          <h2 className="mt-2 text-[30px] sm:text-[40px] font-semibold tracking-tight leading-[1.12]">
-            India&apos;s best voices. Now with hands.
-          </h2>
-          <p className="mt-3 text-[17px] text-muted max-w-[600px]">
-            While she talks, she works: books, sends, looks things up and hands over, mid-call.
-          </p>
+      {/* Agentic tools — clean 2-column specification list */}
+      <section className="py-14 sm:py-20 border-t border-line">
+        <div className="mx-auto max-w-[1160px] px-5 sm:px-6 grid lg:grid-cols-[0.9fr_1.3fr] gap-10 items-start">
+          <div>
+            <div className="t-eyebrow text-brand-600">Mid-call actions</div>
+            <h2 className="mt-2 text-[28px] sm:text-[36px] font-semibold tracking-tight leading-[1.12]">
+              Works while she talks.
+            </h2>
+            <p className="mt-3 text-[16px] text-muted leading-relaxed">
+              Every AI employee can trigger real tools mid-conversation — sending WhatsApp links, booking calendar
+              slots, or syncing your CRM before hanging up.
+            </p>
+          </div>
 
-          <div className="mt-8 grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="divide-y divide-line border-y border-line">
             {[
               {
-                icon: <IntegrationBadge kind="whatsapp" size={18} />,
+                icon: <IntegrationBadge kind="whatsapp" size={16} />,
                 title: "WhatsApp",
-                badge: "Location sent",
-                desc: "Sends brochures, payment links, or Google Maps pins while still on the phone.",
+                detail: "Sends brochures, payment links, or Google Maps pins mid-call.",
               },
               {
-                icon: <CalendarCheck size={18} className="text-ok" />,
+                icon: <CalendarCheck size={16} className="text-ok" />,
                 title: "Google Calendar",
-                badge: "Booked Sat, 11:00",
-                desc: "Checks real slot availability and books appointments directly onto your calendar.",
+                detail: "Checks live slot availability and books appointments directly.",
               },
               {
-                icon: <IntegrationBadge kind="hubspot" size={18} />,
-                title: "Your CRM",
-                badge: "Lead fetched",
-                desc: "Reads lead context before dialing and writes back outcomes, notes, and tags.",
+                icon: <IntegrationBadge kind="hubspot" size={16} />,
+                title: "CRM & Sheets",
+                detail: "Reads lead context before dialing and writes back structured outcomes.",
               },
               {
-                icon: <Code2 size={18} className="text-brand-600" />,
-                title: "Custom API",
-                badge: "EMI ₹1.04L/mo",
-                desc: "Calls your internal pricing, loan eligibility, or inventory APIs mid-conversation.",
+                icon: <Code2 size={16} className="text-brand-600" />,
+                title: "Custom APIs",
+                detail: "Queries your pricing, loan eligibility, or inventory endpoints live.",
               },
               {
-                icon: <PhoneForwarded size={18} className="text-brand-600" />,
-                title: "Call transfer",
-                badge: "Sent to your team",
-                desc: "Warm-transfers qualified high-intent callers straight to a live rep.",
+                icon: <PhoneForwarded size={16} className="text-brand-600" />,
+                title: "Warm Call Transfer",
+                detail: "Routes qualified high-intent callers straight to a live rep.",
               },
               {
-                icon: <Brain size={18} className="text-brand-600" />,
-                title: "Caller memory",
-                badge: "Remembered Rahul",
-                desc: "Recalls prior calls, language preference, and promised follow-ups automatically.",
+                icon: <Brain size={16} className="text-brand-600" />,
+                title: "Caller Memory",
+                detail: "Recalls prior calls, language preference, and promised follow-ups.",
               },
             ].map((item) => (
-              <div key={item.title} className="lift rounded-2xl border border-line bg-paper p-5 shadow-card">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="grid place-items-center w-9 h-9 rounded-xl bg-canvas border border-line">
-                    {item.icon}
-                  </span>
-                  <Chip tone="ok">{item.badge}</Chip>
+              <div key={item.title} className="py-3.5 flex items-start gap-3.5">
+                <span className="mt-0.5 grid place-items-center w-8 h-8 rounded-lg bg-canvas border border-line shrink-0">
+                  {item.icon}
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[15px] font-semibold text-ink">{item.title}</div>
+                  <div className="text-[13.5px] text-muted">{item.detail}</div>
                 </div>
-                <h3 className="mt-4 text-[17px] font-semibold text-ink">{item.title}</h3>
-                <p className="mt-1.5 text-[14px] leading-relaxed text-muted">{item.desc}</p>
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* Built in */}
-      <section className="py-16 sm:py-24 bg-canvas/70 border-y border-line">
+      {/* Built in — clean 3-column specification strip */}
+      <section className="py-14 sm:py-20 bg-canvas/70 border-y border-line">
         <div className="mx-auto max-w-[1160px] px-5 sm:px-6">
-          <div className="t-eyebrow text-brand-600">Built in</div>
-          <h2 className="mt-2 text-[30px] sm:text-[40px] font-semibold tracking-tight leading-[1.12]">
-            Built in, so you don&apos;t have to.
-          </h2>
-
-          <div className="mt-8 grid md:grid-cols-2 gap-4">
-            <div className="lift rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-semibold">Numbers in 5 mins</h3>
-                <Chip tone="ok">KYC done · IVRS-ready</Chip>
+          <div className="grid md:grid-cols-3 gap-6">
+            <div className="rounded-xl border border-line bg-paper p-5">
+              <div className="flex items-center justify-between text-[13px] text-ok font-medium">
+                <span>+91 Business Numbers</span>
+                <ShieldCheck size={16} />
               </div>
-              <p className="mt-2 text-[14px] text-muted">
-                Complete digital KYC and get an IVRS-ready business number.
-              </p>
-              <div className="mt-4 grid gap-2 font-mono text-[13px]">
-                {["1  +91 88521 •••••", "2  +91 90758 •••••", "3  +91 70412 •••••"].map((num) => (
-                  <div key={num} className="rounded-xl border border-line bg-canvas/60 px-3.5 py-2 text-ink-2">
-                    {num}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="lift rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-semibold">Auto-retries</h3>
-                <RefreshCw size={17} className="text-brand-600" />
-              </div>
-              <p className="mt-2 text-[14px] text-muted">
-                Busy, no answer or “call me later”: handled on its own.
-              </p>
-              <ul className="mt-4 grid gap-2 text-[13.5px]">
-                <li className="rounded-xl border border-line bg-canvas/60 px-3.5 py-2 text-muted">
-                  10:00 AM · Call 1 — Busy
-                </li>
-                <li className="rounded-xl border border-brand-100 bg-brand-50/70 px-3.5 py-2 text-brand-800">
-                  Auto-scheduled for 5:00 PM
-                </li>
-                <li className="rounded-xl border border-[#C7EBD9] bg-ok-soft/60 px-3.5 py-2 text-ok font-medium">
-                  5:00 PM · Call 2 — Connected · site visit booked
-                </li>
-              </ul>
-            </div>
-
-            <div className="lift rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-semibold">Trust &amp; compliance</h3>
-                <ShieldCheck size={18} className="text-ok" />
-              </div>
-              <p className="mt-2 text-[14px] text-muted">
-                DLT-registered numbers and consent checks, built in. Every business number is verified in your name with
-                respectful calling hours enforced automatically.
+              <h3 className="mt-2 text-[17px] font-semibold text-ink">KYC &amp; DLT-ready</h3>
+              <p className="mt-1.5 text-[13.5px] text-muted leading-relaxed">
+                Dedicated Indian numbers verified in your business name with respectful calling hours enforced.
               </p>
             </div>
 
-            <div className="lift rounded-2xl border border-line bg-paper p-6 shadow-card">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[18px] font-semibold">Never drops the ball</h3>
-                <UserCheck size={18} className="text-brand-600" />
+            <div className="rounded-xl border border-line bg-paper p-5">
+              <div className="flex items-center justify-between text-[13px] text-brand-600 font-medium">
+                <span>Auto-retries</span>
+                <RefreshCw size={15} />
               </div>
-              <ul className="mt-3 grid sm:grid-cols-2 gap-2 text-[13.5px] text-ink-2">
-                {[
-                  "Recovers mid-call",
-                  "Never calls anyone twice",
-                  "Steady under load",
-                  "Auto-pause on carrier refusals",
-                  "Spend floor on every call",
-                ].map((item) => (
-                  <li key={item} className="flex items-center gap-2">
-                    <Check size={14} className="text-ok shrink-0" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
+              <h3 className="mt-2 text-[17px] font-semibold text-ink">Busy &amp; callback handling</h3>
+              <p className="mt-1.5 text-[13.5px] text-muted leading-relaxed">
+                Reschedules unanswered or “call me later” leads automatically without duplicate dialing.
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-line bg-paper p-5">
+              <div className="flex items-center justify-between text-[13px] text-brand-600 font-medium">
+                <span>Reliability</span>
+                <UserCheck size={16} />
+              </div>
+              <h3 className="mt-2 text-[17px] font-semibold text-ink">Built for real volume</h3>
+              <p className="mt-1.5 text-[13.5px] text-muted leading-relaxed">
+                Recovers mid-call, enforces spend floors, and logs every transcript and webhook delivery.
+              </p>
             </div>
           </div>
         </div>
@@ -214,10 +168,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <div
-            className="rounded-2xl p-5 sm:p-6 text-white shadow-stage font-mono text-[13px] leading-relaxed"
-            style={{ background: "radial-gradient(130% 140% at 0% 0%, #2C1B53 0%, #1B1031 65%, #0E0820 100%)" }}
-          >
+          <div className="rounded-2xl p-5 sm:p-6 bg-stage text-white shadow-stage border border-[#2D2B27] font-mono text-[13px] leading-relaxed">
             <div className="flex items-center justify-between text-[11.5px] text-white/50 pb-3 border-b border-white/10">
               <span>Send a lead</span>
               <span>HTTP · JSON</span>
@@ -305,20 +256,17 @@ X-LeadUp-Lead-Secret: ••••••
       </section>
 
       {/* Final CTA */}
-      <section className="py-16 sm:py-24">
-        <div className="mx-auto max-w-[920px] px-5 sm:px-6 text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-[12.5px] font-medium text-brand-700">
-            <Sparkles size={13} /> 50 free credits on signup
-          </div>
-          <h2 className="mt-4 text-[32px] sm:text-[46px] font-bold tracking-tight leading-[1.1]">
-            Your first employee can be calling leads today.
+      <section className="py-14 sm:py-20">
+        <div className="mx-auto max-w-[820px] px-5 sm:px-6 text-center">
+          <h2 className="text-[30px] sm:text-[42px] font-bold tracking-tight leading-[1.1]">
+            Your first AI telecaller can be live today.
           </h2>
-          <p className="mt-3 text-[17px] text-muted">
+          <p className="mt-3 text-[16px] text-muted">
             Start with 50 free credits. No card, no setup fee. Pay per minute after that.
           </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link href="/#build" className={btnClass("brand", "lg", "rounded-full px-7")}>
-              Start free <ArrowRight size={16} />
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link href="/register" className={btnClass("brand", "lg", "rounded-full px-7")}>
+              Create workspace <ArrowRight size={16} />
             </Link>
             <Link href="/contact" className={btnClass("secondary", "lg", "rounded-full px-7")}>
               Talk to us
