@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/authServer";
 import { getDb } from "@/lib/db";
 import { type AgentRow, type CallRow, finalizeCall } from "@/lib/callEngine";
 import {
@@ -9,6 +10,9 @@ import {
 } from "@/lib/sarvam";
 
 export async function POST(req: Request) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     let callId = "";
     let callerText = "";
@@ -25,17 +29,20 @@ export async function POST(req: Request) {
           file,
           filename: "caller.wav",
           languageCode: languageOverride || "unknown",
+          workspaceId: auth.user.uid,
         });
         sttProvider = stt.provider;
         callerText = stt.transcript.trim();
         if (!callerText) {
-          if (stt.provider === "sarvam-saaras") {
-            return NextResponse.json(
-              { error: "Didn't catch any speech — check your mic and try speaking again." },
-              { status: 422 },
-            );
-          }
-          callerText = "Haan ji, Saturday 11 baje site visit book kar dijiye.";
+          return NextResponse.json(
+            {
+              error:
+                stt.provider === "sarvam-saaras"
+                  ? "Didn't catch any speech — check your mic and try speaking again."
+                  : "Sarvam API key is not configured for voice transcription. Add your key in Wallet & Sarvam AI or type your message.",
+            },
+            { status: 422 },
+          );
         }
       }
     } else {
@@ -49,27 +56,43 @@ export async function POST(req: Request) {
     }
 
     const db = getDb();
-    const call = db.prepare("SELECT * FROM calls WHERE id = ?").get(callId) as CallRow | undefined;
-    if (!call) return NextResponse.json({ error: "Call not found" }, { status: 404 });
+    const callRef = db.collection("calls").doc(callId);
+    const callSnap = await callRef.get();
+    if (!callSnap.exists || callSnap.data()?.workspace_id !== auth.user.uid) {
+      return NextResponse.json({ error: "Call not found" }, { status: 404 });
+    }
+    const call = callSnap.data() as CallRow;
 
-    const agent = db.prepare("SELECT * FROM agents WHERE id = ?").get(call.agent_id) as AgentRow | undefined;
-    if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    const agentSnap = await db.collection("agents").doc(call.agent_id).get();
+    if (!agentSnap.exists || agentSnap.data()?.workspace_id !== auth.user.uid) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    }
+    const agent = agentSnap.data() as AgentRow;
 
-    const history = JSON.parse(call.transcript_json) as Array<{ role: "ai" | "caller"; text: string; at?: string }>;
-    const existingFields = JSON.parse(call.extracted_fields_json) as Record<string, string>;
-    const existingActions = JSON.parse(call.actions_taken_json) as Array<{ name: string; detail: string; at?: string }>;
+    const history = JSON.parse(call.transcript_json || "[]") as Array<{
+      role: "ai" | "caller";
+      text: string;
+      at?: string;
+    }>;
+    const existingFields = JSON.parse(call.extracted_fields_json || "{}") as Record<string, string>;
+    const existingActions = JSON.parse(call.actions_taken_json || "[]") as Array<{
+      name: string;
+      detail: string;
+      at?: string;
+    }>;
 
     const turn = await runSarvamAgentTurn({
       agent: {
         name: agent.name,
         language_code: agent.language_code,
         system_prompt: agent.system_prompt,
-        objectives: JSON.parse(agent.objectives_json) as string[],
-        tools: JSON.parse(agent.tools_json) as string[],
+        objectives: JSON.parse(agent.objectives_json || "[]") as string[],
+        tools: JSON.parse(agent.tools_json || "[]") as string[],
       },
       callerName: call.caller_name,
       history: history.map((h) => ({ role: h.role, text: h.text })),
       callerText,
+      workspaceId: auth.user.uid,
     });
 
     const now = new Date().toISOString();
@@ -79,41 +102,30 @@ export async function POST(req: Request) {
       { role: "ai" as const, text: turn.reply, at: now },
     ];
     const nextFields = { ...existingFields, ...turn.extractedFields };
-    const nextActions = [
-      ...existingActions,
-      ...turn.toolCalls.map((t) => ({ ...t, at: now })),
-    ];
+    const nextActions = [...existingActions, ...turn.toolCalls.map((t) => ({ ...t, at: now }))];
 
     const elapsedSec = Math.max(
       18,
       Math.round((Date.now() - new Date(call.started_at).getTime()) / 1000) || nextTranscript.length * 12,
     );
 
-    db.prepare(
-      `UPDATE calls
-       SET transcript_json = ?,
-           extracted_fields_json = ?,
-           actions_taken_json = ?,
-           outcome = ?,
-           duration_sec = ?
-       WHERE id = ?`,
-    ).run(
-      JSON.stringify(nextTranscript),
-      JSON.stringify(nextFields),
-      JSON.stringify(nextActions),
-      turn.outcome,
-      elapsedSec,
-      call.id,
-    );
+    await callRef.update({
+      transcript_json: JSON.stringify(nextTranscript),
+      extracted_fields_json: JSON.stringify(nextFields),
+      actions_taken_json: JSON.stringify(nextActions),
+      outcome: turn.outcome,
+      duration_sec: elapsedSec,
+    });
 
     let audioBase64: string | null = null;
     let ttsProvider: "sarvam-bulbul-v3" | "client-synth" = "client-synth";
-    if (getSarvamKeyStatus().configured) {
+    if ((await getSarvamKeyStatus(auth.user.uid)).configured) {
       try {
         const tts = await sarvamTextToSpeech({
           text: turn.reply,
           languageCode: agent.language_code,
           speaker: agent.speaker,
+          workspaceId: auth.user.uid,
         });
         audioBase64 = tts.audioBase64;
         ttsProvider = tts.provider;
@@ -131,6 +143,7 @@ export async function POST(req: Request) {
       });
     }
 
+    const updatedCall = finalCall ?? ((await callRef.get()).data() as CallRow);
     return NextResponse.json({
       callerText,
       reply: turn.reply,
@@ -145,7 +158,7 @@ export async function POST(req: Request) {
       extractedFields: nextFields,
       outcome: turn.outcome,
       ended: turn.shouldEndCall,
-      call: finalCall ?? db.prepare("SELECT * FROM calls WHERE id = ?").get(call.id),
+      call: updatedCall,
     });
   } catch (e) {
     return NextResponse.json(

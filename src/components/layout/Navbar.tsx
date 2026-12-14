@@ -2,8 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronDown, Megaphone, Menu, PhoneIncoming, X, Zap } from "lucide-react";
+import { ArrowRight, ChevronDown, LogOut, Megaphone, Menu, PhoneIncoming, X, Zap } from "lucide-react";
 import { NAV_LINKS, PRODUCT_LINKS } from "@/data/navigation";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { BrandWordmark, btnClass, cx } from "@/components/ui/Primitives";
 
 function ProductIcon({ name }: { name: "zap" | "megaphone" | "phone-incoming" }) {
@@ -13,6 +14,7 @@ function ProductIcon({ name }: { name: "zap" | "megaphone" | "phone-incoming" })
 }
 
 export function Navbar() {
+  const { user, logout } = useAuth();
   const [productOpen, setProductOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -105,15 +107,36 @@ export function Navbar() {
           </div>
 
           <div className="hidden md:flex items-center gap-2">
-            <Link
-              href="/app"
-              className="inline-flex items-center h-9 px-3.5 rounded-full text-[13.5px] font-medium text-ink-2 hover:text-ink hover:bg-canvas transition-colors"
-            >
-              Workspace
-            </Link>
-            <Link href="/app" className={btnClass("brand", "sm", "h-9 px-4 rounded-full text-[13.5px]")}>
-              Start free <ArrowRight size={14} />
-            </Link>
+            {user ? (
+              <>
+                <Link
+                  href="/app"
+                  className={btnClass("brand", "sm", "h-9 px-4 rounded-full text-[13.5px]")}
+                >
+                  Workspace <ArrowRight size={14} />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => void logout()}
+                  title="Sign out"
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13.5px] font-medium text-ink-2 hover:text-ink hover:bg-canvas transition-colors cursor-pointer"
+                >
+                  <LogOut size={14} /> Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center h-9 px-3.5 rounded-full text-[13.5px] font-medium text-ink-2 hover:text-ink hover:bg-canvas transition-colors"
+                >
+                  Sign in
+                </Link>
+                <Link href="/register" className={btnClass("brand", "sm", "h-9 px-4 rounded-full text-[13.5px]")}>
+                  Start free <ArrowRight size={14} />
+                </Link>
+              </>
+            )}
           </div>
 
           <button
@@ -152,13 +175,44 @@ export function Navbar() {
               </Link>
             ))}
             <div className="pt-2 flex gap-2">
-              <Link
-                href="/#build"
-                onClick={() => setMobileOpen(false)}
-                className={btnClass("brand", "md", "w-full rounded-full")}
-              >
-                Start free <ArrowRight size={15} />
-              </Link>
+              {user ? (
+                <>
+                  <Link
+                    href="/app"
+                    onClick={() => setMobileOpen(false)}
+                    className={btnClass("brand", "md", "flex-1 rounded-full")}
+                  >
+                    Workspace <ArrowRight size={15} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileOpen(false);
+                      void logout();
+                    }}
+                    className={btnClass("secondary", "md", "rounded-full")}
+                  >
+                    Sign out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileOpen(false)}
+                    className={btnClass("secondary", "md", "flex-1 rounded-full")}
+                  >
+                    Sign in
+                  </Link>
+                  <Link
+                    href="/register"
+                    onClick={() => setMobileOpen(false)}
+                    className={btnClass("brand", "md", "flex-1 rounded-full")}
+                  >
+                    Start free <ArrowRight size={15} />
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         )}

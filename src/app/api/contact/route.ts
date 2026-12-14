@@ -14,12 +14,6 @@ const ContactSchema = z.object({
   _hp: z.string().optional().default(""),
 });
 
-export async function GET() {
-  const db = getDb();
-  const inquiries = db.prepare("SELECT * FROM contact_inquiries ORDER BY created_at DESC LIMIT 30").all();
-  return NextResponse.json({ inquiries });
-}
-
 export async function POST(req: Request) {
   try {
     const body = ContactSchema.parse(await req.json());
@@ -29,22 +23,18 @@ export async function POST(req: Request) {
     const db = getDb();
     const id = newId("inq");
     const now = new Date().toISOString();
-    db.prepare(
-      `INSERT INTO contact_inquiries (
-        id, name, business, email, phone, business_type, business_size, calls_per_month, message, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
+    await db.collection("contact_inquiries").doc(id).set({
       id,
-      body.name,
-      body.business,
-      body.email,
-      body.phone,
-      body.businessType,
-      body.businessSize,
-      body.numberOfCalls,
-      body.challenge,
-      now,
-    );
+      name: body.name,
+      business: body.business,
+      email: body.email,
+      phone: body.phone,
+      business_type: body.businessType,
+      business_size: body.businessSize,
+      calls_per_month: body.numberOfCalls,
+      message: body.challenge,
+      created_at: now,
+    });
     return NextResponse.json({
       ok: true,
       id,

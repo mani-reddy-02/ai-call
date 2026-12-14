@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getOptionalAuth } from "@/lib/authServer";
 import { extractJsonObject, getSarvamKeyStatus, sarvamChat } from "@/lib/sarvam";
 
 const Schema = z.object({
@@ -18,12 +19,14 @@ interface QuestionItem {
 export async function POST(req: Request) {
   try {
     const body = Schema.parse(await req.json());
+    const user = await getOptionalAuth(req);
     const known = [
       { fact: "language", value: body.language },
       ...(body.channel ? [{ fact: "channel", value: body.channel }] : []),
     ];
 
-    if (getSarvamKeyStatus().configured) {
+    const sarvamStatus = await getSarvamKeyStatus(user?.uid);
+    if (sarvamStatus.configured) {
       try {
         const res = await sarvamChat({
           messages: [
@@ -39,6 +42,7 @@ export async function POST(req: Request) {
           ],
           temperature: 0.3,
           maxTokens: 350,
+          workspaceId: user?.uid,
         });
         const parsed = extractJsonObject<{ questions?: QuestionItem[] }>(res.content);
         if (parsed?.questions && parsed.questions.length > 0) {

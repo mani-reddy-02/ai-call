@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { getOptionalAuth } from "@/lib/authServer";
 import { getSarvamKeyStatus, sarvamTextToSpeech } from "@/lib/sarvam";
 
 const Schema = z.object({
@@ -11,7 +12,8 @@ const Schema = z.object({
 export async function POST(req: Request) {
   try {
     const body = Schema.parse(await req.json());
-    const { configured } = getSarvamKeyStatus();
+    const user = await getOptionalAuth(req);
+    const { configured } = await getSarvamKeyStatus(user?.uid);
     if (!configured) {
       return NextResponse.json(
         { configured: false, error: "SARVAM_API_KEY is not configured. Add it in Workspace Settings or .env.local." },
@@ -22,6 +24,7 @@ export async function POST(req: Request) {
       text: body.text,
       languageCode: body.languageCode,
       speaker: body.speaker,
+      workspaceId: user?.uid,
     });
     return NextResponse.json({ configured: true, ...tts });
   } catch (e) {

@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getDb, newId, slugify } from "@/lib/db";
+import { getOptionalAuth } from "@/lib/authServer";
+import { ensureWorkspaceForUser, getDb, newId, slugify } from "@/lib/db";
 import {
   LANGUAGE_META,
   extractJsonObject,
@@ -19,6 +20,7 @@ const Schema = z.object({
 export async function POST(req: Request) {
   try {
     const body = Schema.parse(await req.json());
+    const user = await getOptionalAuth(req);
     const langMeta = LANGUAGE_META[body.language] ?? LANGUAGE_META["hi-IN"];
     const outcome =
       body.answers.find((a) => a.fact === "primary_outcome")?.answer ?? "Sync outcome to CRM & WhatsApp";
@@ -36,7 +38,8 @@ export async function POST(req: Request) {
       "Confirmed — I have scheduled the slot and shared the details on WhatsApp. Anything else I can help with?";
     let mode: "sarvam-llm" | "local-fallback" = "local-fallback";
 
-    if (getSarvamKeyStatus().configured) {
+    const sarvamStatus = await getSarvamKeyStatus(user?.uid);
+    if (sarvamStatus.configured) {
       try {
         const res = await sarvamChat({
           messages: [
@@ -58,6 +61,7 @@ export async function POST(req: Request) {
           ],
           temperature: 0.4,
           maxTokens: 500,
+          workspaceId: user?.uid,
         });
         const parsed = extractJsonObject<{
           agentName?: string;
@@ -79,44 +83,49 @@ export async function POST(req: Request) {
       }
     }
 
-    // Persist new agent in SQLite so it is immediately usable in /app and /api/lead-intake/[slug]
-    const db = getDb();
     const agentId = newId("ag");
     const slug = slugify(`${agentName}-${body.channel}`);
     const tools = ["send_whatsapp", "book_calendar", "update_crm", "call.ended webhook"];
-    const secret = `sec_${randomBytes(12).toString("hex")}`;
-    const now = new Date().toISOString();
+    let saved = false;
 
-    db.prepare(
-      `INSERT INTO agents (
-        id, workspace_id, slug, name, language_code, speaker, voice_tier, channel,
-        system_prompt, greeting, objectives_json, tools_json, lead_secret, webhook_url, retry_policy, status, created_at
-      ) VALUES (?, 'ws_default', ?, ?, ?, ?, 'standard', ?, ?, ?, ?, ?, ?, '', ?, 'active', ?)`,
-    ).run(
-      agentId,
-      slug,
-      agentName,
-      body.language,
-      langMeta.defaultSpeaker,
-      body.channel,
-      systemPrompt,
-      greeting,
-      JSON.stringify(objectives),
-      JSON.stringify(["send_whatsapp", "book_calendar", "update_crm", "transfer_call"]),
-      secret,
-      retry,
-      now,
-    );
+    if (user) {
+      await ensureWorkspaceForUser({ uid: user.uid, email: user.email, name: user.name });
+      const db = getDb();
+      const secret = `sec_${randomBytes(12).toString("hex")}`;
+      const now = new Date().toISOString();
+
+      await db.collection("agents").doc(agentId).set({
+        id: agentId,
+        workspace_id: user.uid,
+        slug,
+        name: agentName,
+        language_code: body.language,
+        speaker: langMeta.defaultSpeaker,
+        voice_tier: "standard",
+        channel: body.channel,
+        system_prompt: systemPrompt,
+        greeting,
+        objectives_json: JSON.stringify(objectives),
+        tools_json: JSON.stringify(["send_whatsapp", "book_calendar", "update_crm", "transfer_call"]),
+        lead_secret: secret,
+        webhook_url: "",
+        retry_policy: retry,
+        status: "active",
+        created_at: now,
+      });
+      saved = true;
+    }
 
     const token = `draft_${randomBytes(4).toString("hex")}`;
 
     return NextResponse.json({
       token,
-      agentId,
+      agentId: saved ? agentId : undefined,
       slug,
+      saved,
       mode,
       draft: {
-        agentId,
+        agentId: saved ? agentId : undefined,
         slug,
         agentName,
         voiceId: langMeta.defaultSpeaker,

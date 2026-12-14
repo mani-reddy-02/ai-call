@@ -1,3 +1,4 @@
+import { FieldValue } from "firebase-admin/firestore";
 import { getDb, newId } from "@/lib/db";
 import { VOICE_TIER_RATES_PAISE } from "@/lib/sarvam";
 
@@ -50,10 +51,13 @@ export async function finalizeCall(params: {
   summary?: string;
 }): Promise<CallRow | null> {
   const db = getDb();
-  const call = db.prepare("SELECT * FROM calls WHERE id = ?").get(params.callId) as CallRow | undefined;
-  if (!call) return null;
+  const callRef = db.collection("calls").doc(params.callId);
+  const callSnap = await callRef.get();
+  if (!callSnap.exists) return null;
+  const call = callSnap.data() as CallRow;
 
-  const agent = db.prepare("SELECT * FROM agents WHERE id = ?").get(call.agent_id) as AgentRow | undefined;
+  const agentSnap = await db.collection("agents").doc(call.agent_id).get();
+  const agent = agentSnap.exists ? (agentSnap.data() as AgentRow) : undefined;
   const tier = agent?.voice_tier === "premium" ? "premium" : "standard";
   const ratePaisePerMin = VOICE_TIER_RATES_PAISE[tier];
   const billedSec = Math.max(15, params.durationSec);
@@ -61,9 +65,9 @@ export async function finalizeCall(params: {
   const chargeInr = Number((chargePaise / 100).toFixed(2));
   const now = new Date().toISOString();
 
-  const transcript = JSON.parse(call.transcript_json) as Array<{ role: string; text: string }>;
-  const extracted = JSON.parse(call.extracted_fields_json) as Record<string, string>;
-  const actions = JSON.parse(call.actions_taken_json) as Array<{ name: string; detail: string }>;
+  const transcript = JSON.parse(call.transcript_json || "[]") as Array<{ role: string; text: string }>;
+  const extracted = JSON.parse(call.extracted_fields_json || "{}") as Record<string, string>;
+  const actions = JSON.parse(call.actions_taken_json || "[]") as Array<{ name: string; detail: string }>;
 
   const autoSummary =
     params.summary ||
@@ -74,39 +78,41 @@ export async function finalizeCall(params: {
             .join(", ")}.`
         : `${transcript.length} conversational turns.`);
 
-  db.prepare(
-    `UPDATE calls
-     SET status = 'completed',
-         outcome = ?,
-         duration_sec = ?,
-         credits_used = credits_used + ?,
-         summary = ?,
-         ended_at = COALESCE(ended_at, ?)
-     WHERE id = ?`,
-  ).run(params.outcome, billedSec, chargeInr, autoSummary, now, call.id);
+  const updatedFields: Partial<CallRow> = {
+    status: "completed",
+    outcome: params.outcome,
+    duration_sec: billedSec,
+    credits_used: Number((call.credits_used + chargeInr).toFixed(2)),
+    summary: autoSummary,
+    ended_at: call.ended_at || now,
+  };
+  await callRef.update(updatedFields);
 
   if (chargePaise > 0) {
-    db.prepare("UPDATE workspaces SET credit_balance_paise = MAX(0, credit_balance_paise - ?) WHERE id = ?").run(
-      chargePaise,
-      call.workspace_id,
-    );
-    db.prepare(
-      `INSERT INTO wallet_transactions (id, workspace_id, type, amount_inr, description, call_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      newId("tx"),
-      call.workspace_id,
-      "call_charge",
-      -chargeInr,
-      `${agent?.name ?? "AI"} call with ${call.caller_name} (${billedSec}s @ ₹${(ratePaisePerMin / 100).toFixed(1)}/min)`,
-      call.id,
-      now,
-    );
+    const wsRef = db.collection("workspaces").doc(call.workspace_id);
+    await db.runTransaction(async (tx) => {
+      const wsSnap = await tx.get(wsRef);
+      const current = (wsSnap.data()?.credit_balance_paise as number | undefined) ?? 0;
+      tx.update(wsRef, {
+        credit_balance_paise: Math.max(0, current - chargePaise),
+        updated_at: FieldValue.serverTimestamp(),
+      });
+    });
+
+    const txId = newId("tx");
+    await db.collection("wallet_transactions").doc(txId).set({
+      id: txId,
+      workspace_id: call.workspace_id,
+      type: "call_charge",
+      amount_inr: -chargeInr,
+      description: `${agent?.name ?? "AI"} call with ${call.caller_name} (${billedSec}s @ ₹${(ratePaisePerMin / 100).toFixed(1)}/min)`,
+      call_id: call.id,
+      created_at: now,
+    });
   }
 
-  const updated = db.prepare("SELECT * FROM calls WHERE id = ?").get(call.id) as unknown as CallRow;
+  const updated: CallRow = { ...call, ...updatedFields };
 
-  // Dispatch call.ended webhook if configured (or log internal webhook event)
   const payload = {
     event: "call.ended",
     call_id: updated.id,
@@ -123,6 +129,7 @@ export async function finalizeCall(params: {
     ended_at: updated.ended_at,
   };
 
+  const whId = newId("wh");
   if (agent?.webhook_url && /^https?:\/\//i.test(agent.webhook_url)) {
     let statusCode: number | null = null;
     let respText = "";
@@ -138,35 +145,29 @@ export async function finalizeCall(params: {
     } catch (e) {
       respText = e instanceof Error ? e.message : "Webhook delivery failed";
     }
-    db.prepare(
-      `INSERT INTO webhook_deliveries (id, workspace_id, call_id, event_type, target_url, payload_json, status_code, response_body, delivered_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      newId("wh"),
-      call.workspace_id,
-      call.id,
-      "call.ended",
-      agent.webhook_url,
-      JSON.stringify(payload),
-      statusCode,
-      respText,
-      now,
-    );
+    await db.collection("webhook_deliveries").doc(whId).set({
+      id: whId,
+      workspace_id: call.workspace_id,
+      call_id: call.id,
+      event_type: "call.ended",
+      target_url: agent.webhook_url,
+      payload_json: JSON.stringify(payload),
+      status_code: statusCode,
+      response_body: respText,
+      delivered_at: now,
+    });
   } else {
-    db.prepare(
-      `INSERT INTO webhook_deliveries (id, workspace_id, call_id, event_type, target_url, payload_json, status_code, response_body, delivered_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).run(
-      newId("wh"),
-      call.workspace_id,
-      call.id,
-      "call.ended",
-      "internal://event-log",
-      JSON.stringify(payload),
-      200,
-      "Logged locally (configure webhook_url on agent for HTTP delivery)",
-      now,
-    );
+    await db.collection("webhook_deliveries").doc(whId).set({
+      id: whId,
+      workspace_id: call.workspace_id,
+      call_id: call.id,
+      event_type: "call.ended",
+      target_url: "internal://event-log",
+      payload_json: JSON.stringify(payload),
+      status_code: 200,
+      response_body: "Logged locally (configure webhook_url on agent for HTTP delivery)",
+      delivered_at: now,
+    });
   }
 
   return updated;

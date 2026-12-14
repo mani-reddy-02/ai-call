@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireAuth } from "@/lib/authServer";
 import { getDb } from "@/lib/db";
 
 const PatchSchema = z.object({
@@ -15,49 +16,52 @@ const PatchSchema = z.object({
 });
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const { id } = await params;
     const body = PatchSchema.parse(await req.json());
     const db = getDb();
-    const existing = db.prepare("SELECT * FROM agents WHERE id = ?").get(id);
-    if (!existing) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    const ref = db.collection("agents").doc(id);
+    const snap = await ref.get();
+    if (!snap.exists || snap.data()?.workspace_id !== auth.user.uid) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    }
 
-    db.prepare(
-      `UPDATE agents
-       SET name = COALESCE(?, name),
-           language_code = COALESCE(?, language_code),
-           speaker = COALESCE(?, speaker),
-           voice_tier = COALESCE(?, voice_tier),
-           channel = COALESCE(?, channel),
-           system_prompt = COALESCE(?, system_prompt),
-           greeting = COALESCE(?, greeting),
-           webhook_url = COALESCE(?, webhook_url),
-           status = COALESCE(?, status)
-       WHERE id = ?`,
-    ).run(
-      body.name ?? null,
-      body.languageCode ?? null,
-      body.speaker ?? null,
-      body.voiceTier ?? null,
-      body.channel ?? null,
-      body.systemPrompt ?? null,
-      body.greeting ?? null,
-      body.webhookUrl ?? null,
-      body.status ?? null,
-      id,
-    );
+    const updates: Record<string, unknown> = {};
+    if (body.name !== undefined) updates.name = body.name;
+    if (body.languageCode !== undefined) updates.language_code = body.languageCode;
+    if (body.speaker !== undefined) updates.speaker = body.speaker;
+    if (body.voiceTier !== undefined) updates.voice_tier = body.voiceTier;
+    if (body.channel !== undefined) updates.channel = body.channel;
+    if (body.systemPrompt !== undefined) updates.system_prompt = body.systemPrompt;
+    if (body.greeting !== undefined) updates.greeting = body.greeting;
+    if (body.webhookUrl !== undefined) updates.webhook_url = body.webhookUrl;
+    if (body.status !== undefined) updates.status = body.status;
 
-    const updated = db.prepare("SELECT * FROM agents WHERE id = ?").get(id);
+    if (Object.keys(updates).length > 0) {
+      await ref.update(updates);
+    }
+
+    const updated = (await ref.get()).data();
     return NextResponse.json({ agent: updated });
   } catch {
     return NextResponse.json({ error: "Invalid update" }, { status: 400 });
   }
 }
 
-export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   const { id } = await params;
   const db = getDb();
-  const info = db.prepare("DELETE FROM agents WHERE id = ?").run(id);
-  if (info.changes === 0) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  const ref = db.collection("agents").doc(id);
+  const snap = await ref.get();
+  if (!snap.exists || snap.data()?.workspace_id !== auth.user.uid) {
+    return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+  }
+  await ref.delete();
   return NextResponse.json({ ok: true });
 }

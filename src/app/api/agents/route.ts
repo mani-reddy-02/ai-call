@@ -1,13 +1,21 @@
 import { randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { requireAuth } from "@/lib/authServer";
 import { getDb, newId, slugify } from "@/lib/db";
 import { LANGUAGE_META } from "@/lib/sarvam";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   const db = getDb();
-  const rows = db.prepare("SELECT * FROM agents WHERE workspace_id = 'ws_default' ORDER BY created_at DESC").all();
-  return NextResponse.json({ agents: rows });
+  const snap = await db.collection("agents").where("workspace_id", "==", auth.user.uid).get();
+  const agents = snap.docs
+    .map((d) => d.data() as { created_at: string; [k: string]: unknown })
+    .sort((a, b) => (b.created_at || "").localeCompare(a.created_at || ""));
+
+  return NextResponse.json({ agents });
 }
 
 const CreateSchema = z.object({
@@ -25,6 +33,9 @@ const CreateSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
+
   try {
     const body = CreateSchema.parse(await req.json());
     const db = getDb();
@@ -35,30 +46,27 @@ export async function POST(req: Request) {
     const secret = `sec_${randomBytes(12).toString("hex")}`;
     const now = new Date().toISOString();
 
-    db.prepare(
-      `INSERT INTO agents (
-        id, workspace_id, slug, name, language_code, speaker, voice_tier, channel,
-        system_prompt, greeting, objectives_json, tools_json, lead_secret, webhook_url, retry_policy, status, created_at
-      ) VALUES (?, 'ws_default', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)`,
-    ).run(
+    const agent = {
       id,
+      workspace_id: auth.user.uid,
       slug,
-      body.name,
-      body.languageCode,
+      name: body.name,
+      language_code: body.languageCode,
       speaker,
-      body.voiceTier,
-      body.channel,
-      body.systemPrompt,
-      body.greeting,
-      JSON.stringify(body.objectives),
-      JSON.stringify(body.tools),
-      secret,
-      body.webhookUrl,
-      body.retryPolicy,
-      now,
-    );
+      voice_tier: body.voiceTier,
+      channel: body.channel,
+      system_prompt: body.systemPrompt,
+      greeting: body.greeting,
+      objectives_json: JSON.stringify(body.objectives),
+      tools_json: JSON.stringify(body.tools),
+      lead_secret: secret,
+      webhook_url: body.webhookUrl,
+      retry_policy: body.retryPolicy,
+      status: "active",
+      created_at: now,
+    };
 
-    const agent = db.prepare("SELECT * FROM agents WHERE id = ?").get(id);
+    await db.collection("agents").doc(id).set(agent);
     return NextResponse.json({ agent }, { status: 201 });
   } catch {
     return NextResponse.json({ error: "Invalid agent payload" }, { status: 400 });

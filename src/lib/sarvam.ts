@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { getDb } from "@/lib/db";
+import { getFirebaseAdminStatus } from "@/lib/firebaseAdmin";
 import { BULBUL_V3_SPEAKERS, LANGUAGE_META, VOICE_TIER_RATES_PAISE } from "@/lib/sarvamConstants";
 
 export { BULBUL_V3_SPEAKERS, LANGUAGE_META, VOICE_TIER_RATES_PAISE };
@@ -26,31 +27,31 @@ function readEnvLocalKey(): string | null {
   }
 }
 
-export function getSarvamKeyStatus(): {
+export async function getSarvamKeyStatus(workspaceId?: string): Promise<{
   apiKey: string | null;
   configured: boolean;
   source: "env" | "settings" | "none";
   masked: string | null;
-} {
-  try {
-    const db = getDb();
-    const row = db
-      .prepare("SELECT value FROM workspace_settings WHERE key = ?")
-      .get("sarvam_api_key") as { value: string } | undefined;
-    const dbKey = cleanKey(row?.value);
-    if (dbKey) {
-      return {
-        apiKey: dbKey,
-        configured: true,
-        source: "settings",
-        masked: `${dbKey.slice(0, 6)}••••${dbKey.slice(-4)}`,
-      };
+}> {
+  if (workspaceId && getFirebaseAdminStatus().configured) {
+    try {
+      const db = getDb();
+      const snap = await db.collection("workspaces").doc(workspaceId).get();
+      const dbKey = cleanKey((snap.data() as { sarvam_api_key?: string } | undefined)?.sarvam_api_key);
+      if (dbKey) {
+        return {
+          apiKey: dbKey,
+          configured: true,
+          source: "settings",
+          masked: `${dbKey.slice(0, 6)}••••${dbKey.slice(-4)}`,
+        };
+      }
+    } catch {
+      // Ignore Firestore read issues during early boot
     }
-  } catch {
-    // Ignore DB read issues during early boot
   }
   const envKey = readEnvLocalKey() ?? cleanKey(process.env.SARVAM_API_KEY);
-  if (envKey) {
+  if (envKey && envKey !== "your_sarvam_api_key_here") {
     return {
       apiKey: envKey,
       configured: true,
@@ -90,8 +91,9 @@ export async function sarvamSpeechToText(params: {
   file: Blob;
   filename: string;
   languageCode: string;
+  workspaceId?: string;
 }): Promise<{ transcript: string; languageCode: string; provider: "sarvam-saaras" | "fallback"; warning?: string }> {
-  const { apiKey } = getSarvamKeyStatus();
+  const { apiKey } = await getSarvamKeyStatus(params.workspaceId);
   if (!apiKey) {
     return {
       transcript: "",
@@ -154,8 +156,9 @@ export async function sarvamTextToSpeech(params: {
   text: string;
   languageCode: string;
   speaker?: string;
+  workspaceId?: string;
 }): Promise<{ audioBase64: string; mimeType: string; speaker: string; provider: "sarvam-bulbul-v3" }> {
-  const { apiKey } = getSarvamKeyStatus();
+  const { apiKey } = await getSarvamKeyStatus(params.workspaceId);
   if (!apiKey) {
     throw new Error("SARVAM_API_KEY is not configured");
   }
@@ -205,8 +208,9 @@ export async function sarvamChat(params: {
   messages: ChatMessage[];
   temperature?: number;
   maxTokens?: number;
+  workspaceId?: string;
 }): Promise<{ content: string; model: string; provider: "sarvam-llm" }> {
-  const { apiKey } = getSarvamKeyStatus();
+  const { apiKey } = await getSarvamKeyStatus(params.workspaceId);
   if (!apiKey) {
     throw new Error("SARVAM_API_KEY is not configured");
   }
@@ -282,8 +286,9 @@ export async function runSarvamAgentTurn(params: {
   history: Array<{ role: "ai" | "caller"; text: string }>;
   callerText: string;
   callerMetadata?: Record<string, string>;
+  workspaceId?: string;
 }): Promise<AgentTurnResult> {
-  const { apiKey } = getSarvamKeyStatus();
+  const { apiKey } = await getSarvamKeyStatus(params.workspaceId);
   const langLabel = (LANGUAGE_META[params.agent.language_code] ?? LANGUAGE_META["hi-IN"]).label;
 
   if (apiKey) {
@@ -313,7 +318,12 @@ export async function runSarvamAgentTurn(params: {
         { role: "user", content: params.callerText },
       ];
 
-      const res = await sarvamChat({ messages, temperature: 0.45, maxTokens: 450 });
+      const res = await sarvamChat({
+        messages,
+        temperature: 0.45,
+        maxTokens: 450,
+        workspaceId: params.workspaceId,
+      });
       const parsed = extractJsonObject<{
         reply?: string;
         toolCalls?: Array<{ name: string; detail: string }>;

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { BUILDER_LANGUAGES, HERO_PLACEHOLDERS, HERO_TRY_PRESETS } from "@/data/languages";
 import { type MicSession, startPcmMicRecorder } from "@/lib/browserMic";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { Chip, btnClass, cx } from "@/components/ui/Primitives";
 
 interface Question {
@@ -52,6 +53,7 @@ export function HeroBuilder({
 }: {
   selectedChannel: "instant" | "campaigns" | "inbound" | null;
 }) {
+  const { user, authFetch } = useAuth();
   const [langCode, setLangCode] = useState("hi-IN");
   const [brief, setBrief] = useState("");
   const [focused, setFocused] = useState(false);
@@ -119,7 +121,7 @@ export function HeroBuilder({
     setErr(null);
     setPhase("drafting");
     try {
-      const res = await fetch("/api/public/handoff/draft", {
+      const res = await authFetch("/api/public/handoff/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -151,7 +153,7 @@ export function HeroBuilder({
     setErr(null);
     setPhase("asking");
     try {
-      const res = await fetch("/api/public/handoff/questions", {
+      const res = await authFetch("/api/public/handoff/questions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -202,7 +204,7 @@ export function HeroBuilder({
         const form = new FormData();
         wavChunks.forEach((chunk, i) => form.append("files", chunk, `voice-${i}.wav`));
         form.append("language", langCode);
-        const res = await fetch("/api/public/handoff/voice", { method: "POST", body: form });
+        const res = await authFetch("/api/public/handoff/voice", { method: "POST", body: form });
         const data = (await res.json()) as { transcript?: string; detail?: string; empty?: boolean };
         if (!res.ok) {
           throw new Error(data.detail || "Voice transcription failed");
@@ -483,7 +485,8 @@ export function HeroBuilder({
 
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-white/10">
                   <span className="text-[12px] text-white/55 inline-flex items-center gap-1.5">
-                    <Globe size={13} /> Saved to workspace ({draft.slug ?? draftToken})
+                    <Globe size={13} />{" "}
+                    {draft.agentId ? `Saved to workspace (${draft.slug ?? draftToken})` : `Draft ready (${draftToken})`}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     <a
@@ -493,10 +496,10 @@ export function HeroBuilder({
                       Samples
                     </a>
                     <a
-                      href={draft.agentId ? `/app?agent=${draft.agentId}` : "/app"}
+                      href={user ? (draft.agentId ? `/app?agent=${draft.agentId}` : "/app") : "/register"}
                       className="inline-flex items-center gap-1.5 rounded-full bg-white text-ink px-4 py-2 text-[13px] font-semibold hover:bg-brand-50 transition-colors"
                     >
-                      <PhoneCall size={14} /> Open &amp; test with Sarvam AI
+                      <PhoneCall size={14} /> {user ? "Open & test with Sarvam AI" : "Sign up & launch"}
                     </a>
                   </div>
                 </div>

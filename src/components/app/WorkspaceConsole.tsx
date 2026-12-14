@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Bot,
   Check,
@@ -22,6 +24,7 @@ import {
 } from "lucide-react";
 import { BULBUL_V3_SPEAKERS, LANGUAGE_META } from "@/lib/sarvamConstants";
 import { type MicSession, startPcmMicRecorder } from "@/lib/browserMic";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { AppFrame, Chip, LiveDot, btnClass, cx } from "@/components/ui/Primitives";
 
 interface WorkspaceData {
@@ -110,6 +113,8 @@ interface CampaignItem {
 }
 
 export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }) {
+  const router = useRouter();
+  const { user, loading: authLoading, authFetch } = useAuth();
   const [tab, setTab] = useState<"live-call" | "agents" | "campaigns" | "conversations" | "wallet">("live-call");
   const [ws, setWs] = useState<WorkspaceData | null>(null);
   const [agents, setAgents] = useState<AgentItem[]>([]);
@@ -121,8 +126,8 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
   // Live Call state
   const [selectedAgentId, setSelectedAgentId] = useState<string>(initialAgentId ?? "");
-  const [callerName, setCallerName] = useState("Aman Verma");
-  const [callerPhone, setCallerPhone] = useState("+91 98111 22210");
+  const [callerName, setCallerName] = useState("");
+  const [callerPhone, setCallerPhone] = useState("");
   const [activeCall, setActiveCall] = useState<CallItem | null>(null);
   const [turnInput, setTurnInput] = useState("");
   const [turnBusy, setTurnBusy] = useState(false);
@@ -133,24 +138,18 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
   // New Agent modal/form state
   const [showNewAgent, setShowNewAgent] = useState(false);
-  const [newAgentName, setNewAgentName] = useState("Kavya");
+  const [newAgentName, setNewAgentName] = useState("");
   const [newAgentLang, setNewAgentLang] = useState("hi-IN");
-  const [newAgentSpeaker, setNewAgentSpeaker] = useState("kavya");
+  const [newAgentSpeaker, setNewAgentSpeaker] = useState("priya");
   const [newAgentTier, setNewAgentTier] = useState<"standard" | "premium">("standard");
-  const [newAgentPrompt, setNewAgentPrompt] = useState(
-    "You are Kavya, an AI telecaller qualifying incoming real estate enquiries politely and booking Saturday site visits.",
-  );
-  const [newAgentGreeting, setNewAgentGreeting] = useState(
-    "नमस्ते! मैं Kavya बोल रही हूँ। आपने हमारी प्रॉपर्टी के बारे में enquiry की थी, क्या दो मिनट बात कर सकते हैं?",
-  );
+  const [newAgentPrompt, setNewAgentPrompt] = useState("");
+  const [newAgentGreeting, setNewAgentGreeting] = useState("");
   const [newAgentWebhook, setNewAgentWebhook] = useState("");
 
   // New Campaign state
   const [showNewCamp, setShowNewCamp] = useState(false);
-  const [campName, setCampName] = useState("Q4 Warm Leads Follow-up");
-  const [campContactsText, setCampContactsText] = useState(
-    "Ananya Singh, +919820011223, 2BHK Baner\nVikram Patel, +919876543210, 3BHK Whitefield\nDeepa Nair, +919445566778, 2BHK Kochi",
-  );
+  const [campName, setCampName] = useState("");
+  const [campContactsText, setCampContactsText] = useState("");
   const [runningCampId, setRunningCampId] = useState<string | null>(null);
 
   // Settings / API key input
@@ -163,12 +162,13 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   };
 
   const refreshAll = useCallback(async () => {
+    if (!user) return;
     try {
       const [wRes, aRes, cRes, campRes] = await Promise.all([
-        fetch("/api/workspace"),
-        fetch("/api/agents"),
-        fetch("/api/calls"),
-        fetch("/api/campaigns"),
+        authFetch("/api/workspace"),
+        authFetch("/api/agents"),
+        authFetch("/api/calls"),
+        authFetch("/api/campaigns"),
       ]);
       const parseSafe = async (res: Response) => {
         const txt = await res.text();
@@ -198,11 +198,17 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     } finally {
       setLoading(false);
     }
-  }, [initialAgentId, selectedAgentId, selectedCallId]);
+  }, [authFetch, initialAgentId, selectedAgentId, selectedCallId, user]);
 
   useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setLoading(false);
+      router.replace("/login");
+      return;
+    }
     void refreshAll();
-  }, [refreshAll]);
+  }, [authLoading, refreshAll, router, user]);
 
   const playBase64Wav = (b64: string) => {
     const bin = atob(b64);
@@ -215,13 +221,25 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   };
 
   const startLiveCall = async () => {
-    if (!selectedAgentId) return;
+    if (!selectedAgentId) {
+      notify("Create or select an AI agent first.");
+      return;
+    }
+    if (!callerName.trim() || !callerPhone.trim()) {
+      notify("Enter caller name and phone number to start a call.");
+      return;
+    }
     setTurnBusy(true);
     try {
-      const res = await fetch("/api/calls", {
+      const res = await authFetch("/api/calls", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ agentId: selectedAgentId, callerName, callerPhone, direction: "web_test" }),
+        body: JSON.stringify({
+          agentId: selectedAgentId,
+          callerName: callerName.trim(),
+          callerPhone: callerPhone.trim(),
+          direction: "web_test",
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to start call");
@@ -229,7 +247,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
       setLastProviders(null);
 
       // Speak greeting via Sarvam TTS if configured
-      const ttsRes = await fetch("/api/sarvam/tts", {
+      const ttsRes = await authFetch("/api/sarvam/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -256,7 +274,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     setTurnBusy(true);
     if (!textOverride) setTurnInput("");
     try {
-      const res = await fetch("/api/sarvam/voice-turn", {
+      const res = await authFetch("/api/sarvam/voice-turn", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ callId: activeCall.id, text }),
@@ -289,7 +307,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
         form.append("callId", activeCall.id);
         form.append("file", wavChunks[0], "caller.wav");
         form.append("languageCode", activeCall.language_code);
-        const res = await fetch("/api/sarvam/voice-turn", { method: "POST", body: form });
+        const res = await authFetch("/api/sarvam/voice-turn", { method: "POST", body: form });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Voice turn failed");
         setActiveCall(data.call);
@@ -317,7 +335,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     if (!activeCall) return;
     setTurnBusy(true);
     try {
-      const res = await fetch(`/api/calls/${activeCall.id}/end`, {
+      const res = await authFetch(`/api/calls/${activeCall.id}/end`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -336,7 +354,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
   const createAgent = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await fetch("/api/agents", {
+    const res = await authFetch("/api/agents", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -391,7 +409,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
         const [name, phone, interest] = line.split(",").map((s) => s.trim());
         return { name: name || "Lead", phone: phone || "+919800000000", interest: interest || "" };
       });
-    const res = await fetch("/api/campaigns", {
+    const res = await authFetch("/api/campaigns", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -403,7 +421,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     });
     if (res.ok) {
       setShowNewCamp(false);
-      notify("Campaign created in SQLite.");
+      notify("Campaign created in Firestore.");
       await refreshAll();
     }
   };
@@ -411,7 +429,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   const runCampaignBatch = async (id: string) => {
     setRunningCampId(id);
     try {
-      const res = await fetch(`/api/campaigns/${id}/run`, { method: "POST" });
+      const res = await authFetch(`/api/campaigns/${id}/run`, { method: "POST" });
       const data = await res.json();
       notify(`Processed ${data.processed ?? 0} calls in campaign batch.`);
       await refreshAll();
@@ -421,7 +439,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
   };
 
   const topUpWallet = async (amount: number) => {
-    await fetch("/api/workspace", {
+    await authFetch("/api/workspace", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ topupInr: amount }),
@@ -432,7 +450,7 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
 
   const saveSarvamKey = async (e: React.FormEvent) => {
     e.preventDefault();
-    await fetch("/api/workspace", {
+    await authFetch("/api/workspace", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sarvamApiKey: sarvamInput }),
@@ -450,6 +468,36 @@ export function WorkspaceConsole({ initialAgentId }: { initialAgentId?: string }
     ? (JSON.parse(activeCall.actions_taken_json) as Array<{ name: string; detail: string }>)
     : [];
   const selectedCall = calls.find((c) => c.id === selectedCallId) ?? calls[0] ?? null;
+
+  if (authLoading || (!user && loading)) {
+    return (
+      <div className="py-24 text-center text-muted flex flex-col items-center gap-3">
+        <Loader2 size={24} className="animate-spin text-brand-600" />
+        <span>Loading your workspace…</span>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="py-20 bg-grid-subtle">
+        <div className="mx-auto max-w-[460px] px-5 text-center rounded-[24px] border border-line bg-paper p-8 shadow-lift">
+          <h1 className="text-[24px] font-bold">Sign in to access your workspace</h1>
+          <p className="mt-2 text-[14.5px] text-muted">
+            Create an account or sign in to manage your AI agents, calls, and credits.
+          </p>
+          <div className="mt-6 flex justify-center gap-3">
+            <Link href="/login" className={btnClass("brand", "md", "rounded-full px-6")}>
+              Sign in
+            </Link>
+            <Link href="/register" className={btnClass("secondary", "md", "rounded-full px-6")}>
+              Create account
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="py-8 sm:py-12 bg-grid-subtle min-h-[calc(100vh-140px)]">

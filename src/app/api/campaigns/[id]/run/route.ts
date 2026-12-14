@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/authServer";
 import { getDb, newId } from "@/lib/db";
 import { type AgentRow, finalizeCall } from "@/lib/callEngine";
 import { runSarvamAgentTurn } from "@/lib/sarvam";
@@ -20,48 +21,53 @@ interface CampaignRow {
 
 interface ContactRow {
   id: string;
+  workspace_id: string;
+  campaign_id: string;
   name: string;
   phone: string;
   metadata_json: string;
   status: string;
   attempts: number;
+  created_at: string;
 }
 
-const SIMULATED_CALLER_OPENERS = [
-  "Haan ji boliye, Saturday 11 baje site visit book kar dijiye.",
-  "Abhi meeting mein hoon, shaam 5 baje call kijiyega please.",
-  "Interested hoon, budget 90 lakh ke aas-paas hai. WhatsApp pe details bhej dein?",
-  "Abhi requirement nahi hai, thank you.",
-];
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireAuth(req);
+  if (!auth.ok) return auth.response;
 
-export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
     const db = getDb();
-    const campaign = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(id) as CampaignRow | undefined;
-    if (!campaign) return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+    const campRef = db.collection("campaigns").doc(id);
+    const campSnap = await campRef.get();
+    if (!campSnap.exists || campSnap.data()?.workspace_id !== auth.user.uid) {
+      return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
+    }
+    const campaign = campSnap.data() as CampaignRow;
 
-    const agent = db.prepare("SELECT * FROM agents WHERE id = ?").get(campaign.agent_id) as AgentRow | undefined;
-    if (!agent) return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    const agentSnap = await db.collection("agents").doc(campaign.agent_id).get();
+    if (!agentSnap.exists || agentSnap.data()?.workspace_id !== auth.user.uid) {
+      return NextResponse.json({ error: "Agent not found" }, { status: 404 });
+    }
+    const agent = agentSnap.data() as AgentRow;
 
-    const pending = db
-      .prepare(
-        `SELECT * FROM contacts
-         WHERE campaign_id = ? AND status IN ('queued', 'retry_scheduled')
-         ORDER BY created_at ASC
-         LIMIT ?`,
-      )
-      .all(campaign.id, campaign.concurrency) as unknown as ContactRow[];
+    const contactsSnap = await db.collection("contacts").where("campaign_id", "==", campaign.id).get();
+    const allContacts = contactsSnap.docs.map((d) => d.data() as ContactRow);
+    const pending = allContacts
+      .filter((c) => c.status === "queued" || c.status === "retry_scheduled")
+      .sort((a, b) => (a.created_at || "").localeCompare(b.created_at || ""))
+      .slice(0, campaign.concurrency);
 
     if (pending.length === 0) {
-      db.prepare("UPDATE campaigns SET status = 'completed' WHERE id = ?").run(campaign.id);
-      return NextResponse.json({ campaign: db.prepare("SELECT * FROM campaigns WHERE id = ?").get(id), processed: 0 });
+      await campRef.update({ status: "completed" });
+      const finalCamp = (await campRef.get()).data();
+      return NextResponse.json({ campaign: finalCamp, processed: 0 });
     }
 
-    db.prepare("UPDATE campaigns SET status = 'running' WHERE id = ?").run(campaign.id);
+    await campRef.update({ status: "running" });
 
-    const objectives = JSON.parse(agent.objectives_json) as string[];
-    const tools = JSON.parse(agent.tools_json) as string[];
+    const objectives = JSON.parse(agent.objectives_json || "[]") as string[];
+    const tools = JSON.parse(agent.tools_json || "[]") as string[];
 
     let interestedDelta = 0;
     let callbackDelta = 0;
@@ -71,8 +77,10 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
     for (let idx = 0; idx < pending.length; idx++) {
       const contact = pending[idx];
       const now = new Date().toISOString();
-      const metadata = JSON.parse(contact.metadata_json) as Record<string, string>;
-      const callerText = SIMULATED_CALLER_OPENERS[(contact.attempts + idx) % SIMULATED_CALLER_OPENERS.length];
+      const metadata = JSON.parse(contact.metadata_json || "{}") as Record<string, string>;
+      const callerText = metadata.interest
+        ? `Hello, I am ${contact.name}. Calling regarding ${metadata.interest}.`
+        : `Hello, this is ${contact.name}.`;
 
       const turn = await runSarvamAgentTurn({
         agent: {
@@ -86,6 +94,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         history: [{ role: "ai", text: agent.greeting }],
         callerText,
         callerMetadata: metadata,
+        workspaceId: auth.user.uid,
       });
 
       const callId = newId("call");
@@ -94,75 +103,70 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         { role: "caller", text: callerText, at: now },
         { role: "ai", text: turn.reply, at: now },
       ];
-      const durationSec = 42 + ((idx * 17) % 35);
+      const durationSec = 30;
 
-      db.prepare(
-        `INSERT INTO calls (
-          id, workspace_id, agent_id, campaign_id, contact_id, direction,
-          caller_name, caller_phone, language_code, status, duration_sec, credits_used,
-          outcome, summary, extracted_fields_json, actions_taken_json, transcript_json, started_at, ended_at
-        ) VALUES (?, 'ws_default', ?, ?, ?, 'outbound', ?, ?, ?, 'connected', ?, 0, ?, '', ?, ?, ?, ?, NULL)`,
-      ).run(
-        callId,
-        agent.id,
-        campaign.id,
-        contact.id,
-        contact.name,
-        contact.phone,
-        agent.language_code,
-        durationSec,
-        turn.outcome,
-        JSON.stringify({ ...metadata, ...turn.extractedFields }),
-        JSON.stringify(turn.toolCalls),
-        JSON.stringify(transcript),
-        now,
-      );
+      await db.collection("calls").doc(callId).set({
+        id: callId,
+        workspace_id: auth.user.uid,
+        agent_id: agent.id,
+        campaign_id: campaign.id,
+        contact_id: contact.id,
+        direction: "outbound",
+        caller_name: contact.name,
+        caller_phone: contact.phone,
+        language_code: agent.language_code,
+        status: "connected",
+        duration_sec: durationSec,
+        credits_used: 0,
+        outcome: turn.outcome,
+        summary: "",
+        extracted_fields_json: JSON.stringify({ ...metadata, ...turn.extractedFields }),
+        actions_taken_json: JSON.stringify(turn.toolCalls),
+        transcript_json: JSON.stringify(transcript),
+        started_at: now,
+        ended_at: null,
+      });
 
       await finalizeCall({ callId, outcome: turn.outcome, durationSec });
 
+      const ctRef = db.collection("contacts").doc(contact.id);
       if (turn.outcome === "interested" || turn.outcome === "site_visit_booked") {
         interestedDelta++;
-        db.prepare("UPDATE contacts SET status = 'completed', attempts = attempts + 1 WHERE id = ?").run(contact.id);
+        await ctRef.update({ status: "completed", attempts: contact.attempts + 1 });
       } else if (turn.outcome === "callback") {
         callbackDelta++;
         if (contact.attempts < 1) {
           retryDelta++;
-          db.prepare(
-            "UPDATE contacts SET status = 'retry_scheduled', attempts = attempts + 1, next_retry_at = ? WHERE id = ?",
-          ).run(new Date(Date.now() + 4 * 3600 * 1000).toISOString(), contact.id);
+          await ctRef.update({
+            status: "retry_scheduled",
+            attempts: contact.attempts + 1,
+            next_retry_at: new Date(Date.now() + 4 * 3600 * 1000).toISOString(),
+          });
         } else {
-          db.prepare("UPDATE contacts SET status = 'completed', attempts = attempts + 1 WHERE id = ?").run(contact.id);
+          await ctRef.update({ status: "completed", attempts: contact.attempts + 1 });
         }
       } else {
         notInterestedDelta++;
-        db.prepare("UPDATE contacts SET status = 'completed', attempts = attempts + 1 WHERE id = ?").run(contact.id);
+        await ctRef.update({ status: "completed", attempts: contact.attempts + 1 });
       }
     }
 
-    const remaining = db
-      .prepare("SELECT COUNT(*) as cnt FROM contacts WHERE campaign_id = ? AND status IN ('queued', 'retry_scheduled')")
-      .get(campaign.id) as { cnt: number };
+    const updatedContactsSnap = await db.collection("contacts").where("campaign_id", "==", campaign.id).get();
+    const remainingCount = updatedContactsSnap.docs.filter((d) => {
+      const s = d.data().status as string;
+      return s === "queued" || s === "retry_scheduled";
+    }).length;
 
-    db.prepare(
-      `UPDATE campaigns
-       SET called_count = called_count + ?,
-           interested_count = interested_count + ?,
-           callback_count = callback_count + ?,
-           not_interested_count = not_interested_count + ?,
-           retry_count = retry_count + ?,
-           status = ?
-       WHERE id = ?`,
-    ).run(
-      pending.length,
-      interestedDelta,
-      callbackDelta,
-      notInterestedDelta,
-      retryDelta,
-      remaining.cnt === 0 ? "completed" : "running",
-      campaign.id,
-    );
+    await campRef.update({
+      called_count: campaign.called_count + pending.length,
+      interested_count: campaign.interested_count + interestedDelta,
+      callback_count: campaign.callback_count + callbackDelta,
+      not_interested_count: campaign.not_interested_count + notInterestedDelta,
+      retry_count: campaign.retry_count + retryDelta,
+      status: remainingCount === 0 ? "completed" : "running",
+    });
 
-    const updated = db.prepare("SELECT * FROM campaigns WHERE id = ?").get(id);
+    const updated = (await campRef.get()).data();
     return NextResponse.json({ campaign: updated, processed: pending.length });
   } catch (e) {
     return NextResponse.json(
